@@ -34,16 +34,31 @@ README.md
 
 | Skill | Does |
 |---|---|
-| `rank-postings` | Scores `postings/inbox/` against `profile/criteria.yaml`; writes ledger, shortlist |
-| `reconsider` | Searches the ledger; re-scores passes when criteria change; promotes picks |
-| `tailor-resume` | Builds a tailored resume from approved snippets for one posting |
-| `cover-letter` | Drafts a cover letter from approved snippets and narratives |
-| `snippet-guard` | Checks generated text against `snippets/approved/`; fails on anything unapproved |
-| `outreach` | Drafts emails or LinkedIn messages as drafts only; never sends |
-| `track-application` | Creates and updates `applications/<company>-<role>/application.md` |
-| `company-prep` | Researches a company and builds an interview prep note and page |
-| `pipeline-dashboard` | Builds a dashboard of applications, stages, and response rates |
-| `build-pdf` | Renders an ATS-readable PDF from markdown on the local machine |
+| `setup-profile` | Builds and refreshes the bases, banks, criteria, searches and portal switches in the vault |
+| `check-resume` | Fails any resume text not in the bases or banks; strips bold first |
+| `find-postings` | Runs every enabled portal through its translation step and the shared filter; writes run reports |
+| `ingest-postings` | The only writer of postings: schema check, key, ledger check, inbox notes |
+| `rank-postings` | Gates, 0 to 100 score, reason codes, stretch flag, requirements |
+| `reconsider` | Re-scores passed postings from the ledger |
+| `tailor-resume` | Picks the EM or IC base, reorders, swaps bank bullets, light bold |
+| `cover-letter` | Drafts the letter and its reasoning file; applies coedits |
+| `build-pdf` | Renders resume and letter PDFs |
+| `outreach` | Finds one cold contact and drafts a short note; never sends |
+| `track-application` | Creates and updates application notes |
+| `mail-check` | Turns job-hunt email into status changes, sent marks and ingested alerts; never sends |
+| `company-prep` | Builds the company cheat sheet and talking points |
+| `review-outcomes` | Reviews reason codes, picks and outcomes; proposes criteria changes for approval |
+| `pipeline-dashboard` | Rebuilds the dashboard |
+
+## Where applicant data comes from
+
+All applicant-specific data and settings come from the private vault repo, never from this repo. That includes contact details, salary values, resumes, the career narrative, approved banks, location order, work authorization, scope, tracks, search criteria, portal switches and overrides of scoring defaults.
+
+- Every skill and script takes the vault path as input and reads the profile from `<vault>/profile/`.
+- This repo holds the system: skills, scripts, style rules, scoring defaults (`rank-postings/references/defaults.yaml`), the portal list and each portal's translation step, and generic guidance.
+- Portals hold no search criteria. Each portal's translation step turns `profile/searches.yaml` into that portal's query format. Criteria a portal cannot apply are applied by the shared filter after fetching. An unknown value passes the filter.
+- `examples/vault/` is a fictional sample profile. Every skill and portal must run against it unchanged.
+- A commit check fails on any value from an uncommitted local denylist built from the real profile.
 
 ## Vault contract
 
