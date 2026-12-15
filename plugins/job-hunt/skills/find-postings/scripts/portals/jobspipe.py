@@ -1,4 +1,4 @@
-"""JobsPipe aggregator. Key: env JOBSPIPE_API_KEY. Host: api.jobspipe.dev.
+"""JobsPipe aggregator. Key: env JOBSPIPE_API_KEY or JOBSPIPE_API_TOKEN. Host: api.jobspipe.dev.
 
 Translation step: per track, one POST /v1/jobs/search with job_title_or (keep list),
 job_title_not (drop list) and posted_at_max_age_days. Remote and each on-site city are
@@ -39,9 +39,9 @@ def queries(searches):
 
 
 def run(name, searches, cfg, ctx):
-    key = os.environ.get("JOBSPIPE_API_KEY")
+    key = os.environ.get("JOBSPIPE_API_KEY") or os.environ.get("JOBSPIPE_API_TOKEN")
     if not key and not os.environ.get("JOBHUNT_FIXTURES"):
-        raise SystemExit("jobspipe enabled but env JOBSPIPE_API_KEY is not set (network secret)")
+        raise SystemExit("jobspipe enabled but env JOBSPIPE_API_KEY (or JOBSPIPE_API_TOKEN) is not set (network secret)")
     limit, max_pages, max_results = cfg.get("page_size", 25), cfg.get("max_pages", 2), cfg.get("max_results", 50)
     for q, body in queries(searches):
         out, pages, stop, err, credits = [], 0, "no_more_pages", None, None

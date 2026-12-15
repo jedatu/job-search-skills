@@ -24,7 +24,7 @@ The rest are listed in the repo's `AGENTS.md` and are built in PRD order.
 | Variable | Used by | Host to allow on the environment |
 |---|---|---|
 | `JSEARCH_API_KEY` | `portals/jsearch.py` | `api.openwebninja.com` |
-| `JOBSPIPE_API_KEY` | `portals/jobspipe.py` | `api.jobspipe.dev` |
+| `JOBSPIPE_API_KEY` or `JOBSPIPE_API_TOKEN` | `portals/jobspipe.py` | `api.jobspipe.dev` |
 
 The public ATS feeds need these hosts on the allowlist and no key:
 `boards-api.greenhouse.io`, `api.lever.co`, `api.ashbyhq.com`.
