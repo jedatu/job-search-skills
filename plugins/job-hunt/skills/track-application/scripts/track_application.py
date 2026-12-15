@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""Application note helper. Standard library only. Never touches email or submits anything.
+
+  track_application.py create --vault V (--key K | --note PATH) [--date YYYY-MM-DD] [--dry-run]
+  track_application.py update --vault V --app FOLDER [--status S] [--date D] [--applied D]
+                              [--next-step TEXT] [--next-step-date D] [--clear-next-step]
+                              [--contact NAME]... [--event TEXT] [--dry-run]
+  track_application.py list   --vault V [--status S] [--open] [--due DATE]
+  track_application.py check  --vault V
+
+create: turns a posting note in postings/inbox/ or postings/shortlist/ into applications/<company>-<role>/
+  (posting.md, application.md with status ready), sets the ledger decision to picked, and moves the note.
+update: sets status (forward only; rejected and withdrawn from any open status), next step, contacts,
+  and adds one timeline line. Ledger outcome follows status through ledger.py.
+Exit 0 ok, 2 refused or checks failed, 1 failure."""
+import argparse
+import json
+import re
+import sys
+from datetime import date
+from pathlib import Path
+
+HERE = Path(__file__).resolve()
+sys.path.insert(0, str(HERE.parents[2] / "ingest-postings" / "scripts"))
+sys.path.insert(0, str(HERE.parents[2] / "mail-check" / "scripts"))
+import ledger  # noqa: E402
+from mail_check import split_note, fm_get, fm_set, RANK, TERMINAL, OUT_RANK  # noqa: E402
+
+STATUSES = ("ready", "applied", "screening", "interviewing", "offer", "rejected", "withdrawn")
+STATUS_OUTCOME = {"screening": "screen", "interviewing": "interview", "offer": "offer", "rejected": "rejection"}
+FIELDS = ("company", "role", "posting", "applied", "source", "status", "status_date", "next_step", "next_step_date", "contacts")
+DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def die(msg, code=2):
+    print(msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def slug(s):
+    return re.sub(r"[^a-z0-9]+", "-", (s or "").lower()).strip("-")
+
+
+def q(s):
+    return json.dumps(s, ensure_ascii=False)
+
+
+def need_date(v, name):
+    if v and not DATE.fullmatch(v):
+        die(f"{name} must be YYYY-MM-DD")
+    return v
+
+
+def parse_list(raw):
+    raw = raw.strip()
+    if raw in ("", "[]"):
+        return []
+    try:
+        v = json.loads(raw)
+        if isinstance(v, list):
+            return [str(x) for x in v]
+    except json.JSONDecodeError:
+        pass
+    return [x.strip().strip("\"'") for x in raw.strip("[]").split(",") if x.strip()]
+
+
+def find_note(vault, key, note):
+    if note:
+        p = Path(note)
+        return p if p.is_file() else die(f"no such note: {note}")
+    hits = []
+    for d in ("inbox", "shortlist"):
+        for f in sorted((Path(vault) / "postings" / d).glob("*.md")):
+            try:
+                if fm_get(split_note(f.read_text())[0], "key").startswith(key):
+                    hits.append(f)
+            except ValueError:
+                continue
+    if len(hits) != 1:
+        die(f"key {key}: expected one posting note in postings/inbox or postings/shortlist, found {len(hits)}")
+    return hits[0]
+
+
+def create(a):
+    v = Path(a.vault)
+    day = need_date(a.date, "--date") or date.today().isoformat()
+    note = find_note(v, a.key, a.note)
+    fm, body = split_note(note.read_text())
+    company, title, key = fm_get(fm, "company"), fm_get(fm, "title"), fm_get(fm, "key")
+    if not (company and title and key):
+        die(f"{note}: needs company, title and key in its frontmatter")
+    if not any(d.get("key") == key for _, _, d in ledger.read_ledger(v)):
+        die(f"key {key} has no ledger line; postings enter only through ingest-postings")
+    folder = f"{slug(company)}-{slug(title)}"
+    dest = v / "applications" / folder
+    if dest.exists():
+        die(f"{dest} already exists; refusing to overwrite")
+    posting = fm_set(fm, "status", "picked")
+    app = "\n".join(["---", f"company: {q(company)}", f"role: {q(title)}", 'posting: "[[posting]]"', "applied:",
+                     f"source: {q(fm_get(fm, 'source'))}", "status: ready", f"status_date: {day}",
+                     'next_step: ""', "next_step_date:", "contacts: []", "---", f"- {day} ready", ""])
+    print(f"{'dry run: ' if a.dry_run else ''}create applications/{folder} from {note.name}; ledger decision picked; note moved")
+    if a.dry_run:
+        return
+    dest.mkdir(parents=True)
+    (dest / "posting.md").write_text(f"---\n{posting}\n---\n{body}")
+    (dest / "application.md").write_text(app)
+    ledger.update_line(v, key, {"decision": "picked"})
+    note.unlink()
+
+
+def timeline(body, line):
+    return body.rstrip("\n") + ("\n" if body.strip() else "") + line + "\n"
+
+
+def update(a):
+    v = Path(a.vault)
+    day = need_date(a.date, "--date") or date.today().isoformat()
+    need_date(a.applied, "--applied")
+    need_date(a.next_step_date, "--next-step-date")
+    p = v / "applications" / a.app / "application.md"
+    if not p.is_file():
+        die(f"no such application: {p}")
+    fm, body = split_note(p.read_text())
+    cur = fm_get(fm, "status") or "ready"
+    lines, outcome = [], None
+    if a.status:
+        if a.status not in STATUSES:
+            die(f"status must be one of {STATUSES}")
+        if a.status != cur:
+            if cur in TERMINAL:
+                die(f"{a.app} is {cur}; a closed application does not change status")
+            if a.status not in TERMINAL and RANK[a.status] < RANK.get(cur, 0):
+                die(f"status only moves forward: {cur} to {a.status} refused")
+            fm = fm_set(fm, "status", a.status)
+            fm = fm_set(fm, "status_date", day)
+            lines.append(f"- {day} {a.status}")
+            if a.status == "applied" and not fm_get(fm, "applied"):
+                fm = fm_set(fm, "applied", a.applied or day)
+            outcome = STATUS_OUTCOME.get(a.status)
+    if a.applied and a.applied != fm_get(fm, "applied"):
+        fm = fm_set(fm, "applied", a.applied)
+    if a.clear_next_step:
+        fm = re.sub(r"^next_step:.*$", 'next_step: ""', fm, flags=re.M)
+        fm = re.sub(r"^next_step_date:.*$", "next_step_date:", fm, flags=re.M)
+    if a.next_step:
+        fm = re.sub(r"^next_step:.*$", lambda _m: f"next_step: {q(a.next_step)}", fm, count=1, flags=re.M)
+        if a.next_step_date:
+            fm = fm_set(fm, "next_step_date", a.next_step_date)
+    elif a.next_step_date:
+        fm = fm_set(fm, "next_step_date", a.next_step_date)
+    if a.contact:
+        have = parse_list((re.search(r"^contacts:[ \t]*(.*)$", fm, re.M) or [None, ""])[1])
+        new = [c for c in a.contact if c not in have]
+        if new:
+            fm = re.sub(r"^contacts:.*$", lambda _m: "contacts: [" + ", ".join(q(x) for x in have + new) + "]", fm, count=1, flags=re.M)
+            lines.append(f"- {day} contact added: {', '.join(new)}")
+    if a.event:
+        ev = re.sub(r"\s+", " ", a.event).strip()
+        if ev:
+            lines.append(f"- {day} {ev}")
+    if not lines and fm == split_note(p.read_text())[0]:
+        print(f"{a.app}: nothing to change")
+        return
+    for l in lines:
+        body = timeline(body, l)
+    print(f"{'dry run: ' if a.dry_run else ''}{a.app}: " + "; ".join(l[13:] if l.startswith("- ") else l for l in lines))
+    if a.dry_run:
+        return
+    p.write_text(f"---\n{fm}\n---\n{body}")
+    if outcome:
+        post = p.parent / "posting.md"
+        key = fm_get(split_note(post.read_text())[0], "key") if post.is_file() else ""
+        row = next((d for _, _, d in ledger.read_ledger(v) if d.get("key") == key), None) if key else None
+        if not row:
+            print(f"warning: no ledger line for {a.app}; outcome {outcome} not recorded", file=sys.stderr)
+        else:
+            cur_out = row.get("outcome")
+            if outcome == "rejection" or (cur_out != "rejection" and OUT_RANK[outcome] > OUT_RANK.get(cur_out, 0)):
+                ledger.update_line(v, key, {"outcome": outcome})
+
+
+def load(vault):
+    out = []
+    for f in sorted((Path(vault) / "applications").glob("*/application.md")):
+        try:
+            fm, body = split_note(f.read_text())
+        except ValueError:
+            die(f"{f}: no frontmatter")
+        out.append((f, fm, body))
+    return out
+
+
+def lst(a):
+    rows = []
+    for f, fm, _ in load(a.vault):
+        st = fm_get(fm, "status") or "ready"
+        if a.status and st != a.status:
+            continue
+        if a.open and st in TERMINAL:
+            continue
+        nd = fm_get(fm, "next_step_date")
+        if a.due and not (nd and nd <= a.due and st not in TERMINAL):
+            continue
+        rows.append((f.parent.name, st, fm_get(fm, "status_date"), nd, fm_get(fm, "next_step")))
+    print("| application | status | since | next date | next step |\n|---|---|---|---|---|")
+    for r in rows:
+        print("| " + " | ".join(x or "" for x in r) + " |")
+    print(f"{len(rows)} application{'s' if len(rows) != 1 else ''}")
+
+
+def check(a):
+    errs, apps = [], load(a.vault)
+    for f, fm, body in apps:
+        n = f.parent.name
+        for k in FIELDS:
+            if not re.search(rf"^{k}:", fm, re.M):
+                errs.append(f"{n}: missing field {k}")
+        st = fm_get(fm, "status")
+        if st not in STATUSES:
+            errs.append(f"{n}: bad status {st!r}")
+        if fm_get(fm, "status_date") and not DATE.fullmatch(fm_get(fm, "status_date")):
+            errs.append(f"{n}: bad status_date")
+        if st in ("applied", "screening", "interviewing", "offer") and not fm_get(fm, "applied"):
+            errs.append(f"{n}: status {st} but applied is blank")
+        if slug(fm_get(fm, "company")) + "-" + slug(fm_get(fm, "role")) != n:
+            errs.append(f"{n}: folder name does not match company and role")
+        if not (f.parent / "posting.md").is_file():
+            errs.append(f"{n}: missing posting.md")
+        tl = [l for l in body.splitlines() if l.strip()]
+        if not tl:
+            errs.append(f"{n}: empty timeline")
+        for l in tl:
+            if not re.match(r"- \d{4}-\d{2}-\d{2} \S", l):
+                errs.append(f"{n}: bad timeline line {l[:40]!r}")
+        dates = [l[2:12] for l in tl if re.match(r"- \d{4}-\d{2}-\d{2} ", l)]
+        if dates != sorted(dates):
+            errs.append(f"{n}: timeline not in date order")
+    for e in errs:
+        print(e, file=sys.stderr)
+    print(f"checked {len(apps)} application{'s' if len(apps) != 1 else ''}, {len(errs)} problem{'s' if len(errs) != 1 else ''}")
+    sys.exit(2 if errs else 0)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c, u, l, k = (sub.add_parser(x) for x in ("create", "update", "list", "check"))
+    for s in (c, u, l, k):
+        s.add_argument("--vault", required=True)
+    c.add_argument("--key")
+    c.add_argument("--note")
+    c.add_argument("--date")
+    u.add_argument("--app", required=True)
+    u.add_argument("--status")
+    u.add_argument("--date")
+    u.add_argument("--applied")
+    u.add_argument("--next-step", dest="next_step")
+    u.add_argument("--next-step-date", dest="next_step_date")
+    u.add_argument("--clear-next-step", action="store_true", dest="clear_next_step")
+    u.add_argument("--contact", action="append")
+    u.add_argument("--event")
+    for s in (c, u):
+        s.add_argument("--dry-run", action="store_true", dest="dry_run")
+    l.add_argument("--status")
+    l.add_argument("--open", action="store_true")
+    l.add_argument("--due")
+    n = ap.parse_args()
+    if not (Path(n.vault) / "profile").is_dir():
+        die(f"{n.vault}/profile is missing", 1)
+    if n.cmd == "create" and not (n.key or n.note):
+        die("give --key or --note")
+    {"create": create, "update": update, "list": lst, "check": check}[n.cmd](n)
+
+
+if __name__ == "__main__":
+    main()
