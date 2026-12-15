@@ -28,12 +28,14 @@ def validate(obj, schema=SCHEMA):
         return ["line is not a JSON object"]
     failed = set()
     for f in schema["required"]:
+        if f == "url" and obj.get("source") == "paste" and not (obj.get("url") or "").strip():
+            continue  # a pasted posting may have no URL; its key then comes from its text
         v = obj.get(f)
         if not isinstance(v, str) or not v.strip():
             errs.append(f"missing or empty {f}")
             failed.add(f)
     for f, spec in schema["properties"].items():
-        if f in failed or f not in obj or obj[f] is None:
+        if f in failed or f not in obj or obj[f] is None or (f == "url" and obj[f] == "" and obj.get("source") == "paste"):
             continue
         v = obj[f]
         t = spec["type"] if isinstance(spec["type"], list) else [spec["type"]]
@@ -61,7 +63,7 @@ def note_text(p, key, found):
         "---",
         f"key: {key}",
         f"source: {q(p['source'].strip())}",
-        f"url: {q(p['url'].strip())}",
+        f"url: {q((p.get('url') or '').strip())}",
         f"company: {q(p['company'].strip())}",
         f"title: {q(p['title'].strip())}",
         f"location: {q((p.get('location') or '').strip())}",
@@ -117,16 +119,18 @@ def main():
         if errs:
             bad.append({"line": n, "errors": errs, "url": p.get("url") if isinstance(p, dict) else None})
             continue
-        key = ledger.make_key(p["company"], p["title"], p["url"])
-        nurl = ledger.normalize_url(p["url"])
-        if key in seen_keys or nurl in seen_urls:
+        url = (p.get("url") or "").strip()
+        key = ledger.make_key(p["company"], p["title"], url, p["text"])
+        nurl = ledger.normalize_url(url) if url else None
+        if key in seen_keys or (nurl and nurl in seen_urls):
             dups += 1
             continue
         seen_keys.add(key)
-        seen_urls.add(nurl)
+        if nurl:
+            seen_urls.add(nurl)
         name = f"{a.today}-{slug(p['company'], 30)}-{slug(p['title'], 40)}-{key[:8]}.md"
         notes.append((inbox / name, note_text(p, key, a.today)))
-        new.append({"key": key, "url": p["url"].strip(), "company": p["company"].strip(),
+        new.append({"key": key, "url": url, "company": p["company"].strip(),
                     "title": p["title"].strip(), "source": p["source"].strip(), "found": a.today,
                     "score": None, "reasons": [], "decision": None, "outcome": None, "criteria_v": None})
 

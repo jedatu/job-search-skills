@@ -37,8 +37,10 @@ def normalize_url(url):
     return f"{host}{path}" + (f"?{urlencode(q)}" if q else "")
 
 
-def make_key(company, title, url):
-    raw = "|".join((norm_text(company), norm_text(title), normalize_url(url)))
+def make_key(company, title, url, text=""):
+    """Key over company, title and URL. A pasted posting with no URL uses a hash of its text in place of the URL."""
+    third = normalize_url(url) if (url or "").strip() else "text:" + hashlib.sha256(norm_text(text).encode()).hexdigest()[:16]
+    raw = "|".join((norm_text(company), norm_text(title), third))
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 

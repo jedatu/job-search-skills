@@ -74,6 +74,23 @@ class T(unittest.TestCase):
         self.assertIn("missing or empty text", r.stderr)
         self.assertEqual(len(self.ledger_rows()), 1)
 
+    def test_pasted_posting_without_url_keys_on_text(self):
+        a = P(source="paste", text="Lead the data team.")
+        a.pop("url")
+        r = self.ingest([a])
+        self.assertIn("new 1, duplicate 0, invalid 0", r.stdout)
+        self.assertEqual(self.ledger_rows()[0]["url"], "")
+        self.assertIn("new 0, duplicate 1", self.ingest([a]).stdout)
+        b = dict(a, text="A different posting.")
+        self.assertIn("new 1", self.ingest([b]).stdout)
+
+    def test_missing_url_still_invalid_unless_paste(self):
+        a = P()
+        a.pop("url")
+        r = self.ingest([a])
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("missing or empty url", r.stderr)
+
     def test_dry_run_writes_nothing(self):
         r = self.ingest([P()], "--dry-run")
         self.assertIn("new 1", r.stdout)
