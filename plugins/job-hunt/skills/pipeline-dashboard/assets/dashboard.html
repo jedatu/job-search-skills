@@ -49,6 +49,10 @@ button:hover{border-color:var(--acc)}
 <div class="tbl"><table id="apps"><thead><tr><th>Company</th><th>Role</th><th>Status</th><th>Applied</th><th>Updated</th><th>Next step</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
 <div class="mut">The buttons copy a request. Paste it into the Project chat to start the work.</div>
 
+<h2>Applied by week</h2>
+<div class="mut">Weeks run Sunday to Saturday, newest first, by the date you applied. Weeks with none are shown.</div>
+<div id="weeks"></div>
+
 <h2>Requirements and gaps</h2>
 <div class="grid" id="req"></div>
 
@@ -112,6 +116,17 @@ function drawApps(){
   }
 }
 $('fq').addEventListener('input',drawApps); st.addEventListener('change',drawApps); drawApps();
+
+for (const w of D.weeks) {
+  const c = el('details',{class:'card',style:'margin:6px 0'},
+    el('summary',null,el('b',null,w.start+' to '+w.end+': '),w.count+(w.count===1?' application':' applications'))),
+    tb = el('tbody');
+  for (const a of w.apps) tb.append(el('tr',null,el('td',null,a.applied),el('td',null,a.company),el('td',null,a.role),el('td',null,el('span',{class:'pill'},a.status))));
+  if (w.apps.length) c.append(el('div',{class:'tbl'},el('table',null,tb)));
+  if (w.apps.length && w === D.weeks[0]) c.open = true;
+  $('weeks').append(c);
+}
+if (!D.weeks.length) $('weeks').append(el('div',{class:'mut'},'No applications sent yet.'));
 
 function list(title,rows,fmt,empty){const c=el('div',{class:'card'},el('b',null,title));
   if(!rows.length)c.append(el('div',{class:'mut'},empty)); for(const r of rows)c.append(el('div',null,...fmt(r))); return c;}

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Offline tests against examples/vault. Run: python3 -I tests/run_tests.py (from the skill folder)."""
-import json, shutil, subprocess, sys, tempfile, unittest
+import json, re, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
@@ -110,6 +110,20 @@ class T(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         d = json.loads(js.read_text())
         self.assertEqual([(l["key"], l["score"]) for l in d["leads"]], [("k2", 88), ("k1", 70)])
+
+    def test_weeks_run_sunday_to_saturday(self):
+        for name, day in (("acme-robotics-staff-engineer", "2026-12-06"), ("northwind-freight-staff-engineer", "2026-12-12"),
+                          ("acme-robotics-engineering-manager", "2026-12-13")):
+            a = self.vault / "applications" / name / "application.md"
+            t = a.read_text()
+            t = re.sub(r"^applied:.*$", f"applied: {day}", t, flags=re.M)
+            a.write_text(t)
+        shutil.rmtree(self.vault / "applications" / "globex-labs-platform-lead")
+        r, _, js = self.build("2026-12-20")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        w = json.loads(js.read_text())["weeks"]
+        self.assertEqual([(x["start"], x["end"], x["count"]) for x in w],
+                         [("2026-12-20", "2026-12-26", 0), ("2026-12-13", "2026-12-19", 1), ("2026-12-06", "2026-12-12", 2)])
 
     def test_data_is_escaped(self):
         a = self.vault / "applications" / "acme-robotics-staff-engineer" / "application.md"

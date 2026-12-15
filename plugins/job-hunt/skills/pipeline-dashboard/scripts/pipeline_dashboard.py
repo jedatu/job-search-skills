@@ -46,6 +46,27 @@ def d(s):
         return None
 
 
+def sunday_of(day):
+    """Weeks run Sunday to Saturday."""
+    return day - timedelta(days=(day.weekday() + 1) % 7)
+
+
+def weekly(sent, today):
+    if not sent:
+        return []
+    by = {}
+    for a in sent:
+        by.setdefault(sunday_of(d(a["applied"])), []).append(a)
+    out, w = [], sunday_of(today)
+    first = min(by)
+    while w >= first:
+        items = sorted(by.get(w, []), key=lambda a: (a["applied"], a["company"]))
+        out.append({"start": w.isoformat(), "end": (w + timedelta(days=6)).isoformat(), "count": len(items),
+                    "apps": [{k: a[k] for k in ("folder", "company", "role", "status", "applied")} for a in items]})
+        w -= timedelta(days=7)
+    return out
+
+
 def load_applications(vault, today):
     apps = []
     for f in sorted((vault / "applications").glob("*/application.md")):
@@ -144,7 +165,7 @@ def build(vault, today):
     rows = [r for _, _, r in ledger.read_ledger(vault)] if ledger.ledger_dir(vault).is_dir() else []
     notes = load_postings(vault)
     iso = today.isoformat()
-    week_start = today - timedelta(days=today.weekday())
+    week_start = sunday_of(today)
 
     sent = [a for a in apps if d(a["applied"])]
     sent_today = [a for a in sent if d(a["applied"]) == today]
@@ -208,7 +229,7 @@ def build(vault, today):
         "built": iso, "today": {"date": iso, "target_min": TARGET_MIN, "target_max": TARGET_MAX, "ready": len(ready),
                                 "packets_complete": len(packet_ok), "sent_today": len(sent_today), "sent_week": len(sent_week),
                                 "week_start": week_start.isoformat()},
-        "funnel": funnel, "leads": leads, "applications": apps_sorted, "todos": todos,
+        "funnel": funnel, "leads": leads, "weeks": weekly(sent, today), "applications": apps_sorted, "todos": todos,
         "requirements": requirements(notes, rows, profile_text(vault)),
         "run_health": run_health(vault), "reasons": reasons, "bands": bands,
         "counts": {"applications": len(apps), "ledger": len(rows), "posting_notes": len(notes), "leads": len(leads)},
