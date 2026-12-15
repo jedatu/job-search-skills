@@ -1,0 +1,50 @@
+---
+name: rank-postings
+description: Use after ingest-postings, in the daily routine, or when the applicant asks to rank, score, shortlist or triage postings in the inbox. Gates each posting, scores it 0 to 100 on four dimensions, adds pay and location adjustments, and writes score, reason codes, stretch flag and requirements to the note and ledger.
+---
+
+# rank-postings
+
+Scores postings that `ingest-postings` wrote. Judgment (the four dimensions) comes from you reading the posting against the profile. Gates that can be read from text, pay, location, weights, the shortlist move and every write are done by `scripts/rank_postings.py`. Never edit a note's score by hand and never write the ledger except through the script.
+
+## Inputs
+
+- Vault path. Profile files: `applicant.md`, `career-index.md` and the sections of `career-narrative.md` the posting touches, `resume-em.md`, `resume-ic.md`, `criteria.yaml`, `searches.yaml`.
+- Defaults: `references/defaults.yaml`. `criteria.yaml` `scoring_overrides` merges over them.
+- Reason codes: `references/reason-codes.md`.
+
+## Steps
+
+1. Check `profile/` has the files above and PyYAML imports. If anything is missing, say exactly what and stop.
+2. `python3 scripts/rank_postings.py queue --vault <vault>` lists unranked postings (criteria_v blank) as JSONL with the script's reading of location, work mode, pay band and gates. `--stale` adds postings ranked under an older `criteria_v`. Zero queued: say so and stop.
+3. Read the profile once. Then for each queued posting read its note and write one judgment line to `<work>/judgments.jsonl`:
+   - **Gates, no score.** Put a code in `gates` when the posting is in a domain the profile marks out of scope, hits a stated deal-breaker, needs a clearance, or restricts work to people outside the US. A gated posting needs no `dims`. The script adds `gate:non_us`, `gate:title_dropped` and `gate:keyword` itself; check its location reading when the country is `unknown` and the text settles it, and set `country` or `work_mode` in the line to correct it.
+   - **Dimensions, each 0 to 100.** Weights are 30% technical, 25% experience, 30% alignment, 15% culture.
+     - `technical`: must-haves against the record. One or two learnable gaps still score 60 to 79. Each gap gets a `skills:missing:<tech>` reason.
+     - `experience`: level and years asked, and people-management years required against the applicant's management tenure in the narrative. Never claim more than the narrative marks Locked.
+     - `alignment`: EM or IC track fit and in-scope domains. Staff and Lead IC titles are realistic mainly at non-tech companies, so score them with that in mind at tech companies. Senior Software Engineer is in scope.
+     - `culture`: from the posting text only. 50 when it says nothing. Do not browse the web to rank.
+   - `stretch: true` when the level or a requirement is above the record but the posting is worth a try.
+   - `technologies` and `certifications`: what the posting requires, as named in it.
+   - Pay is not a dimension. Never put pay or relocation in `reasons`; the script does.
+4. `python3 scripts/rank_postings.py apply --vault <vault> --input <work>/judgments.jsonl --dry-run`, read the counts, then the same without `--dry-run`. Exit 2 means some lines were rejected; fix them and apply again. Valid lines are already written.
+5. The script writes, per posting: `score`, `reasons`, `stretch`, `technologies`, `certifications`, `criteria_v` and `status` in the note, and the same score, reasons and `criteria_v` on the ledger line through `ledger.py`. A score at or above `shortlist_min` (default 60) moves the note from `postings/inbox/` to `postings/shortlist/` with `status: shortlisted`. Gated postings stay in the inbox with no score.
+6. Show the applicant the top of the shortlist, the gate counts, and anything stretch. Say which postings sit in the Strong band (75+). Rebuild the dashboard when `pipeline-dashboard` exists.
+
+## Rules
+
+- Pay can only raise a score. A band top at or above `salary.target_ask` adds 5 points, at or above `salary.threshold` adds 3. No band, no change. `pay:band_short` is a signal, not a penalty.
+- Location orders by the profile's list. Remote in the US costs nothing, home-city hybrid or on-site costs a few points, relocation costs 15 points and never fails a posting. Relocation is for a high match only, so a relocation posting rarely reaches the shortlist.
+- The walk-away figure never appears in any file this skill writes.
+- Applicant decisions (`picked`, `passed`, `applied`) are never overwritten.
+
+## Checks
+
+- `queue` prints `queued 0` after a full apply.
+- Each applied key has one note carrying `criteria_v` and one ledger line carrying the same score. Run `ledger.py lookup` on one.
+- No file outside `postings/inbox/`, `postings/shortlist/` and `postings/ledger/` changed.
+- Commit only those folders for this task. Pull first, push when done.
+
+## Tests
+
+`python3 -I tests/run_tests.py` runs offline against `examples/vault`.
