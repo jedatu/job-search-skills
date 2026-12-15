@@ -16,7 +16,8 @@ Install: `/plugin install job-hunt --marketplace jedatu/job-search-skills`
 | `mail-check` | Built (0.4.0). Standard library only. Needs the Gmail connector |
 | `check-resume` | Built (0.5.0). Standard library only |
 | `tailor-resume` | Built (0.5.0). Standard library only. Calls `check-resume` |
-| `cover-letter` | Built (0.6.0). Standard library only. Reuses `check-resume`'s parser |
+| `build-pdf` | Built (0.6.0). Needs reportlab. Calls `check-resume` |
+| `cover-letter` | Built (0.7.0). Standard library only. Reuses `check-resume`'s parser |
 
 `routines/daily-search.md` holds the prompt for the daily scheduled task. `routines/mail-check.md` holds the prompt for the twice-daily mail check.
 
@@ -26,6 +27,7 @@ The rest are listed in the repo's `AGENTS.md` and are built in PRD order.
 
 - Python 3.10 or newer.
 - `PyYAML` (`pip install pyyaml`), used to read `searches.yaml` and `portals.yaml`.
+- `reportlab` (`pip install reportlab`), used by `build-pdf`.
 
 ## Secrets (aggregator portal only)
 
