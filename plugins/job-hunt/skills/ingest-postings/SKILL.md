@@ -10,7 +10,7 @@ The only writer of `postings/inbox/` and `postings/ledger/`. Nothing else create
 ## Inputs
 
 - Vault path.
-- A JSONL file, one posting per line, in the source contract (`find-postings/references/source-contract.md`). Schema: `references/posting.schema.json`. Required: `source`, `url`, `company`, `title`, `text`. Optional and kept: `location`, `salary`, `technologies`, `certifications`.
+- A JSONL file, one posting per line, in the source contract (`find-postings/references/source-contract.md`). Schema: `references/posting.schema.json`. Required: `source`, `url`, `company`, `title`, `text`. Exception: a pasted posting (`source` `paste`) may leave `url` out when it has no public page; its key then uses a hash of its text and its ledger `url` is empty. Optional and kept: `location`, `salary`, `technologies`, `certifications`.
 - Pasted URL or text: the applicant gives one posting. Read the page or text, then write one JSONL line with `source` set to `paste` (or `mail` for an alert email's official listing). Take `company`, `title` and `text` only from what the page or paste says. Never invent a field. If one is missing, ask for it.
 
 ## Steps

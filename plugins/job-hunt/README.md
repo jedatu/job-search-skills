@@ -11,7 +11,7 @@ Install: `/plugin install job-hunt --marketplace jedatu/job-search-skills`
 | Skill | Status |
 |---|---|
 | `find-postings` | Built (0.1.0) |
-| `ingest-postings` | Built (0.2.0). Standard library only |
+| `ingest-postings` | Built (0.2.0; 0.9.1 lets a pasted posting omit its URL). Standard library only |
 | `rank-postings` | Built (0.3.1). Needs PyYAML |
 | `mail-check` | Built (0.4.0). Standard library only. Needs the Gmail connector |
 | `check-resume` | Built (0.5.0). Standard library only |
