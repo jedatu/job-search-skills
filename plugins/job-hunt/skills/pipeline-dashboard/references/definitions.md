@@ -20,3 +20,4 @@ All counts come from the vault. Nothing is stored between builds.
 | Top reason codes | Ledger reasons counted by code, with every `skills:missing:*` folded into one |
 | Pick rate by band | Picked divided by picked plus passed among scored postings in the band. Postings with no decision are left out of the rate |
 | Run health | The latest `run_id` in `postings/runs/`. A query whose stop reason is not `no_more_pages`, `max_pages`, `complete` or `done` is listed as not finished cleanly |
+| Leads to pick | Notes in `postings/shortlist/` and `postings/inbox/` with status `shortlisted`, a score, and no ledger decision. Best score first |

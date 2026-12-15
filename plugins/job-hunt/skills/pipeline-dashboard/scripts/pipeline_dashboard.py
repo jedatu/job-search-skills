@@ -74,7 +74,10 @@ def load_postings(vault):
                 fm, _ = split_note(f.read_text())
             except ValueError:
                 continue
-            notes.append({"key": fm_get(fm, "key"), "where": sub, "technologies": parse_list(fm_get(fm, "technologies")),
+            notes.append({"key": fm_get(fm, "key"), "where": sub, "status": fm_get(fm, "status"), "company": fm_get(fm, "company"),
+                          "title": fm_get(fm, "title"), "url": fm_get(fm, "url"), "location": fm_get(fm, "location"),
+                          "salary": fm_get(fm, "salary"), "found": fm_get(fm, "found"), "score": fm_get(fm, "score"),
+                          "stretch": fm_get(fm, "stretch") == "true", "reasons": parse_list(fm_get(fm, "reasons")), "technologies": parse_list(fm_get(fm, "technologies")),
                           "certifications": parse_list(fm_get(fm, "certifications"))})
     return notes
 
@@ -192,15 +195,23 @@ def build(vault, today):
         bands.append({"band": label, "n": len(in_band), "picked": len(picked), "passed": len(decided) - len(picked),
                       "pick_rate": round(100 * len(picked) / len(decided)) if decided else None})
 
+    decided = {r["key"] for r in rows if r.get("decision")}
+    leads = []
+    for n in notes:
+        if n["status"] != "shortlisted" or n["key"] in decided or not n["score"].lstrip("-").isdigit():
+            continue
+        leads.append({k: n[k] for k in ("key", "company", "title", "url", "location", "salary", "found", "stretch", "reasons")} | {"score": int(n["score"])})
+    leads.sort(key=lambda x: (-x["score"], x["company"]))
+
     apps_sorted = sorted(apps, key=lambda a: (ORDER.index(a["status"]) if a["status"] in ORDER else 99, a["status_date"] or ""), reverse=False)
     data = {
         "built": iso, "today": {"date": iso, "target_min": TARGET_MIN, "target_max": TARGET_MAX, "ready": len(ready),
                                 "packets_complete": len(packet_ok), "sent_today": len(sent_today), "sent_week": len(sent_week),
                                 "week_start": week_start.isoformat()},
-        "funnel": funnel, "applications": apps_sorted, "todos": todos,
+        "funnel": funnel, "leads": leads, "applications": apps_sorted, "todos": todos,
         "requirements": requirements(notes, rows, profile_text(vault)),
         "run_health": run_health(vault), "reasons": reasons, "bands": bands,
-        "counts": {"applications": len(apps), "ledger": len(rows), "posting_notes": len(notes)},
+        "counts": {"applications": len(apps), "ledger": len(rows), "posting_notes": len(notes), "leads": len(leads)},
     }
     return data
 
@@ -231,7 +242,7 @@ def main():
         Path(a.json).write_text(json.dumps(data, indent=1, ensure_ascii=False))
     t, c = data["today"], data["counts"]
     print(f"dashboard: {c['applications']} applications, {c['ledger']} ledger lines, {c['posting_notes']} posting notes; "
-          f"ready {t['ready']}, sent today {t['sent_today']}, sent this week {t['sent_week']}; wrote {out}")
+          f"ready {t['ready']}, sent today {t['sent_today']}, sent this week {t['sent_week']}; {c['leads']} leads to pick; wrote {out}")
 
 
 if __name__ == "__main__":

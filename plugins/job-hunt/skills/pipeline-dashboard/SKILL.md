@@ -22,7 +22,7 @@ Builds one self-contained HTML page from the vault and publishes it as the artif
 
 ## What the page shows
 
-Today against target, funnel, to-dos, applications list, requirements and gaps, run health, and the top reason codes with pick rate by score band. Definitions are in `references/definitions.md`. Read it before changing a number.
+Today against target, funnel, leads to pick (shortlisted postings with no decision, best score first, with Pick and Pass buttons that copy a request), to-dos, applications list, requirements and gaps, run health, and the top reason codes with pick rate by score band. Definitions are in `references/definitions.md`. Read it before changing a number.
 
 ## Buttons
 
