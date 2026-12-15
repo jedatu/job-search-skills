@@ -19,6 +19,7 @@ Install: `/plugin install job-hunt --marketplace jedatu/job-search-skills`
 | `build-pdf` | Built (0.6.0). Needs reportlab. Calls `check-resume` |
 | `cover-letter` | Built (0.7.0). Standard library only. Reuses `check-resume`'s parser |
 | `track-application` | Built (0.8.0). Standard library only. Reuses `mail-check` and `ledger.py` helpers |
+| `outreach` | Built (0.9.0). Standard library only. Drafts only. Reuses `cover-letter` and `check-resume` helpers |
 
 `routines/daily-search.md` holds the prompt for the daily scheduled task. `routines/mail-check.md` holds the prompt for the twice-daily mail check.
 
