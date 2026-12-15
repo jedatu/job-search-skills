@@ -1,0 +1,34 @@
+{
+ "jobs": [
+  {
+   "title": "Engineering Manager, Platform",
+   "absolute_url": "https://boards.greenhouse.io/acme-robotics/jobs/1",
+   "company_name": "Acme Robotics",
+   "location": {
+    "name": "Remote - US"
+   },
+   "updated_at": "2026-12-10T12:00:00Z",
+   "content": "&lt;p&gt;Lead a team.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Python&lt;/li&gt;&lt;/ul&gt;"
+  },
+  {
+   "title": "Sales Engineer Intern",
+   "absolute_url": "https://boards.greenhouse.io/acme-robotics/jobs/2",
+   "company_name": "Acme Robotics",
+   "location": {
+    "name": "Springfield"
+   },
+   "updated_at": "2026-12-10T12:00:00Z",
+   "content": "x"
+  },
+  {
+   "title": "Staff Engineer",
+   "absolute_url": "https://boards.greenhouse.io/acme-robotics/jobs/3",
+   "company_name": "Acme Robotics",
+   "location": {
+    "name": "Springfield"
+   },
+   "updated_at": "2026-01-02T12:00:00Z",
+   "content": "old posting"
+  }
+ ]
+}

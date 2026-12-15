@@ -1,0 +1,14 @@
+{
+  "name": "job-search-skills",
+  "owner": {
+    "name": "jedatu"
+  },
+  "plugins": [
+    {
+      "name": "job-hunt",
+      "source": "./plugins/job-hunt",
+      "description": "Skills for running a job search with an AI agent: find, rank, tailor, track."
+    }
+  ],
+  "description": "Skills for running a job search with an AI agent."
+}

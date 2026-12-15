@@ -1,0 +1,23 @@
+{
+ "jobs": [
+  {
+   "title": "Forward Deployed Engineer",
+   "jobUrl": "https://jobs.ashbyhq.com/initech-ai/f1",
+   "location": "Remote",
+   "isRemote": true,
+   "publishedAt": "2026-12-12T00:00:00Z",
+   "descriptionPlain": "Customer-facing.",
+   "compensation": {
+    "compensationTierSummary": "$180K - $220K"
+   }
+  },
+  {
+   "title": "Engineering Manager",
+   "jobUrl": "",
+   "location": "Remote",
+   "isRemote": true,
+   "publishedAt": "2026-12-12T00:00:00Z",
+   "descriptionPlain": "no url"
+  }
+ ]
+}

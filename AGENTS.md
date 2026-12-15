@@ -23,6 +23,9 @@ plugins/
         scripts/            # optional: helpers the skill runs
         references/         # optional: longer docs the skill loads on demand
     README.md
+tools/
+  build-denylist.py         # builds the uncommitted local denylist from a vault's profile/
+  check-denylist.py         # fails if any tracked file holds a denylist value
 examples/
   vault/                    # fake sample vault for testing; fictional person only
 AGENTS.md
