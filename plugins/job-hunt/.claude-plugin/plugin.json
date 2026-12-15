@@ -1,6 +1,6 @@
 {
   "name": "job-hunt",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Skills for running a job search with an AI agent. Reads and writes a separate private vault.",
   "license": "MIT",
   "author": {
