@@ -99,6 +99,17 @@ class T(unittest.TestCase):
         self.assertEqual(band["75-100"]["picked"], 1)
         self.assertEqual(band["60-74"]["pick_rate"], 0)
         self.assertEqual(d["run_health"]["problems"][0]["stop_reason"], "blocked")
+        self.assertEqual([(l["key"], l["score"]) for l in d["leads"]], [])  # k1 is picked, so not a lead
+
+    def test_leads(self):
+        (self.vault / "postings" / "shortlist").mkdir(parents=True)
+        for k, sc in (("k1", 70), ("k2", 88), ("k3", 90)):
+            (self.vault / "postings" / "shortlist" / f"{k}.md").write_text(NOTE.format(key=k).replace("score: 82", f"score: {sc}"))
+        ledger.append_lines(self.vault, "2026-12", [line("k1", 70, None, []), line("k2", 88, None, []), line("k3", 90, "passed", [])])
+        r, out, js = self.build()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        d = json.loads(js.read_text())
+        self.assertEqual([(l["key"], l["score"]) for l in d["leads"]], [("k2", 88), ("k1", 70)])
 
     def test_data_is_escaped(self):
         a = self.vault / "applications" / "acme-robotics-staff-engineer" / "application.md"
