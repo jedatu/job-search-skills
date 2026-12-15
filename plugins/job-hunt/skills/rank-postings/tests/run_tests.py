@@ -151,7 +151,7 @@ class T(unittest.TestCase):
         crit.write_text(crit.read_text().replace("scoring_overrides: {}", "scoring_overrides: {company: {non_tech_bonus: 8}}"))
         (self.vault / "profile/companies.yaml").write_text(
             "companies:\n  Acme Robotics: {type: non_tech, reason: fictional, date: 2026-12-15}\n")
-        self.ingest([P(1), P(2, company="Globex Labs")])
+        self.ingest([P(1), P(2, company="Globex Labs", title="Principal Engineer")])
         q = self.queue()
         self.assertEqual({j["company"]: j["auto"]["company_type"] for j in q.values()},
                          {"Acme Robotics": "non_tech", "Globex Labs": "unclassified"})
