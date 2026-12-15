@@ -6,8 +6,8 @@
 <title>Job search dashboard</title>
 <meta name="claude:search" content="A personal job search dashboard. It shows today's applications against a daily target, a pipeline funnel, the list of applications with status and dates, to-dos, the skills and certifications postings ask for, and the health of each search run. It has buttons that copy a request to paste into a chat. Also called a pipeline tracker or application tracker.">
 <style>
-:root{--bg:#fff;--fg:#1c1b19;--mut:#6b6a66;--line:#e4e2dc;--card:#f7f6f2;--acc:#1f6f5c;--warn:#a14a00;--bad:#9b2c2c}
-@media(prefers-color-scheme:dark){:root{--bg:#1a1917;--fg:#ecebe6;--mut:#9a988f;--line:#34322e;--card:#232220;--acc:#5fc3a8;--warn:#e0a060;--bad:#e08080}}
+:root{color-scheme:light;--bg:#fff;--fg:#1c1b19;--mut:#6b6a66;--line:#e4e2dc;--card:#f7f6f2;--acc:#1f6f5c;--warn:#a14a00;--bad:#9b2c2c}
+:root[data-theme=dark]{--bg:#1a1917;--fg:#ecebe6;--mut:#9a988f;--line:#34322e;--card:#232220;--acc:#5fc3a8;--warn:#e0a060;--bad:#e08080;color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--fg);padding:16px;max-width:1100px;margin:auto}
 h1{font-size:20px;margin:0 0 2px}h2{font-size:16px;margin:28px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
@@ -30,10 +30,11 @@ button:hover{border-color:var(--acc)}
 .tabs button[aria-selected=true]{border-bottom-color:var(--acc);color:var(--acc)}
 .cnt{margin-left:6px;font-size:12px;color:var(--mut);font-weight:400}
 .panel[hidden]{display:none}
+a{color:var(--acc)}.head{display:flex;justify-content:space-between;align-items:center;gap:8px}#theme{white-space:nowrap}
 </style>
 </head>
 <body>
-<h1>Job search dashboard</h1>
+<div class="head"><h1>Job search dashboard</h1><button id="theme" type="button" aria-label="Switch between light and dark"></button></div>
 <div class="mut" id="built"></div>
 
 <nav class="tabs" role="tablist" id="tabs"><button role="tab" id="tab-today" data-tab="today" aria-controls="panel-today">Today<span class="cnt" id="cnt-today"></span></button><button role="tab" id="tab-leads" data-tab="leads" aria-controls="panel-leads">Leads<span class="cnt" id="cnt-leads"></span></button><button role="tab" id="tab-applications" data-tab="applications" aria-controls="panel-applications">Applications<span class="cnt" id="cnt-applications"></span></button><button role="tab" id="tab-insights" data-tab="insights" aria-controls="panel-insights">Insights<span class="cnt" id="cnt-insights"></span></button></nav>
@@ -79,6 +80,9 @@ button:hover{border-color:var(--acc)}
 <div class="toast" id="toast"></div>
 <script id="data" type="application/json">__DATA__</script>
 <script>
+function setTheme(t){document.documentElement.setAttribute('data-theme',t);document.getElementById('theme').textContent=t==='dark'?'☀️ Light':'🌙 Dark';}
+(function(){let t='light';try{t=localStorage.getItem('jh-theme')==='dark'?'dark':'light';}catch(e){}setTheme(t);})();
+document.getElementById('theme').addEventListener('click',()=>{const t=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';setTheme(t);try{localStorage.setItem('jh-theme',t);}catch(e){}});
 const D = JSON.parse(document.getElementById('data').textContent);
 const $ = id => document.getElementById(id);
 function el(tag, attrs, ...kids){const e=document.createElement(tag);for(const k in (attrs||{})){if(k==='class')e.className=attrs[k];else if(k==='on')for(const ev in attrs.on)e.addEventListener(ev,attrs.on[ev]);else e.setAttribute(k,attrs[k]);}
