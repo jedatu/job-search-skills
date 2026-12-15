@@ -115,6 +115,36 @@ class T(unittest.TestCase):
         self.assertEqual(self.row(KEY)["outcome"], "rejection")
         self.assertEqual(self.run_ta("check").returncode, 0)
 
+    def test_discard_ready_packet(self):
+        self.make()
+        r = self.run_ta("discard", "--app", "initech-systems-staff-engineer-platform", "--date", "2026-12-16", "--reason", "not a fit")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        t = self.app()
+        self.assertIn("status: withdrawn", t)
+        self.assertIn("status_date: 2026-12-16", t)
+        self.assertIn("- 2026-12-16 discarded, not applying: not a fit", t)
+        self.assertEqual(self.row(KEY)["decision"], "passed")
+        self.assertEqual(self.run_ta("check").returncode, 0)
+        r = self.run_ta("discard", "--app", "initech-systems-staff-engineer-platform")
+        self.assertEqual(r.returncode, 2)
+
+    def test_discard_refuses_sent_application(self):
+        self.make()
+        self.run_ta("update", "--app", "initech-systems-staff-engineer-platform", "--status", "applied", "--date", "2026-12-16")
+        r = self.run_ta("discard", "--app", "initech-systems-staff-engineer-platform")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("only a ready packet", r.stderr)
+        self.assertIn("status: applied", self.app())
+        self.assertEqual(self.row(KEY)["decision"], "picked")
+
+    def test_discard_dry_run_writes_nothing(self):
+        self.make()
+        before = self.app()
+        r = self.run_ta("discard", "--app", "initech-systems-staff-engineer-platform", "--dry-run")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.app(), before)
+        self.assertEqual(self.row(KEY)["decision"], "picked")
+
     def test_status_never_moves_back_or_reopens(self):
         self.make()
         a = "initech-systems-staff-engineer-platform"

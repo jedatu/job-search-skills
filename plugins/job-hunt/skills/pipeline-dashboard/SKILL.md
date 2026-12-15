@@ -22,9 +22,13 @@ Builds one self-contained HTML page from the vault and publishes it as the artif
 
 ## What the page shows
 
-Today against target, funnel, leads to pick (shortlisted postings with no decision, best score first, with Pick and Pass buttons that copy a request), to-dos, applications list, requirements and gaps, run health, and the top reason codes with pick rate by score band. Definitions are in `references/definitions.md`. Read it before changing a number.
+Four tabs: Today (target, to-dos), Leads, Applications (by week, then the list), Insights (funnel, requirements and gaps, reason codes, run health). The URL hash `#view-<tab>` opens a tab.
+
+Today against target, funnel, applied by week (Sunday to Saturday), leads to pick (shortlisted postings with no decision, best score first, with Pick and Pass buttons that copy a request), to-dos, applications list, requirements and gaps, run health, and the top reason codes with pick rate by score band. Definitions are in `references/definitions.md`. Read it before changing a number.
 
 ## Buttons
+
+To-dos for a ready packet have a Discard button. It copies "Discard the packet for applications/<folder>: I am not applying." Handle that request with `track-application discard`, rebuild the dashboard, and republish.
 
 Each application row has two buttons, research a follow-up and prep for an interview. A published page cannot start Project work, so the buttons copy a ready-made request to paste into the Project chat. Why, and the one other route, is in `references/button-options.md`.
 

@@ -18,11 +18,11 @@ Install: `/plugin install job-hunt --marketplace jedatu/job-search-skills`
 | `tailor-resume` | Built (0.5.0). Standard library only. Calls `check-resume` |
 | `build-pdf` | Built (0.6.0). Needs reportlab. Calls `check-resume` |
 | `cover-letter` | Built (0.7.0). Standard library only. Reuses `check-resume`'s parser |
-| `track-application` | Built (0.8.0). Standard library only. Reuses `mail-check` and `ledger.py` helpers |
+| `track-application` | Built (0.8.0; 0.18.0 adds discard). Standard library only. Reuses `mail-check` and `ledger.py` helpers |
 | `outreach` | Built (0.9.0). Standard library only. Drafts only. Reuses `cover-letter` and `check-resume` helpers |
 | `review-outcomes` | Built (0.12.0). Needs PyYAML. Reuses `rank-postings`, `ingest-postings` and `mail-check` helpers. Proposes only; the applicant approves each change |
 | `reconsider` | Built (0.13.0). Needs PyYAML. Reuses `rank-postings` and `ingest-postings` helpers |
-| `pipeline-dashboard` | Built (0.15.0, leads list). Standard library only. Reuses `ingest-postings` and `mail-check` helpers. Publishing needs the artifact tools |
+| `pipeline-dashboard` | Built (0.18.0, leads, weeks, tabs, posting age, discard). Standard library only. Reuses `ingest-postings` and `mail-check` helpers. Publishing needs the artifact tools |
 | `company-prep` | Built (0.11.0). Standard library only. Reuses `cover-letter` and `check-resume` helpers. Needs web search; never opens LinkedIn, Indeed or Workday |
 | `setup-profile` | Built (0.14.0). Needs PyYAML. Calls `check-resume`. Scaffolds the vault, validates `profile/` |
 

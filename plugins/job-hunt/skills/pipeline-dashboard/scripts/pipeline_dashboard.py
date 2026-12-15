@@ -46,6 +46,27 @@ def d(s):
         return None
 
 
+def sunday_of(day):
+    """Weeks run Sunday to Saturday."""
+    return day - timedelta(days=(day.weekday() + 1) % 7)
+
+
+def weekly(sent, today):
+    if not sent:
+        return []
+    by = {}
+    for a in sent:
+        by.setdefault(sunday_of(d(a["applied"])), []).append(a)
+    out, w = [], sunday_of(today)
+    first = min(by)
+    while w >= first:
+        items = sorted(by.get(w, []), key=lambda a: (a["applied"], a["company"]))
+        out.append({"start": w.isoformat(), "end": (w + timedelta(days=6)).isoformat(), "count": len(items),
+                    "apps": [{k: a[k] for k in ("folder", "company", "role", "status", "applied")} for a in items]})
+        w -= timedelta(days=7)
+    return out
+
+
 def load_applications(vault, today):
     apps = []
     for f in sorted((vault / "applications").glob("*/application.md")):
@@ -55,10 +76,17 @@ def load_applications(vault, today):
             sys.exit(f"{f}: no frontmatter")
         folder = f.parent
         status = fm_get(fm, "status") or "ready"
+        found, url = "", ""
+        if (folder / "posting.md").is_file():
+            try:
+                pfm = split_note((folder / "posting.md").read_text())[0]
+                found, url = fm_get(pfm, "found"), fm_get(pfm, "url")
+            except ValueError:
+                pass
         apps.append({
             "folder": folder.name, "company": fm_get(fm, "company"), "role": fm_get(fm, "role"),
             "status": status, "status_date": fm_get(fm, "status_date"), "applied": fm_get(fm, "applied"),
-            "source": fm_get(fm, "source"), "next_step": fm_get(fm, "next_step"), "next_step_date": fm_get(fm, "next_step_date"),
+            "source": fm_get(fm, "source"), "found": found, "url": url, "next_step": fm_get(fm, "next_step"), "next_step_date": fm_get(fm, "next_step_date"),
             "contacts": parse_list(fm_get(fm, "contacts")),
             "has_resume": (folder / "resume.md").is_file(), "has_letter": (folder / "cover-letter.md").is_file(),
             "has_prep": (folder / "company-cheat-sheet.md").is_file() and (folder / "talking-points.md").is_file(),
@@ -144,7 +172,7 @@ def build(vault, today):
     rows = [r for _, _, r in ledger.read_ledger(vault)] if ledger.ledger_dir(vault).is_dir() else []
     notes = load_postings(vault)
     iso = today.isoformat()
-    week_start = today - timedelta(days=today.weekday())
+    week_start = sunday_of(today)
 
     sent = [a for a in apps if d(a["applied"])]
     sent_today = [a for a in sent if d(a["applied"]) == today]
@@ -166,21 +194,27 @@ def build(vault, today):
         {"stage": "Withdrawn", "n": status_counts["withdrawn"]},
     ]
 
+    def age(a):
+        f = d(a["found"])
+        return (today - f).days if f else None
+
     todos = []
     for a in ready:
         missing = [n for n, ok in (("resume", a["has_resume"]), ("cover letter", a["has_letter"])) if not ok]
-        todos.append({"kind": "send" if not missing else "packet", "folder": a["folder"], "company": a["company"], "role": a["role"],
+        todos.append({"kind": "send" if not missing else "packet", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "url": a["url"],
                       "note": "packet ready, submit by hand" if not missing else "missing " + " and ".join(missing)})
     for a in apps:
         if a["status"] in ("screening", "interviewing") and not a["has_prep"]:
-            todos.append({"kind": "prep", "folder": a["folder"], "company": a["company"], "role": a["role"], "note": "interview prep not built"})
+            todos.append({"kind": "prep", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "url": a["url"], "note": "interview prep not built"})
         if a["status"] in OPEN and a["status"] != "ready":
             nd = d(a["next_step_date"])
             if nd and nd <= today:
-                todos.append({"kind": "due", "folder": a["folder"], "company": a["company"], "role": a["role"],
+                todos.append({"kind": "due", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "url": a["url"],
                               "note": f"next step due {a['next_step_date']}: {a['next_step']}"})
             elif not a["next_step"] and a["status"] in ("screening", "interviewing", "offer"):
-                todos.append({"kind": "nonext", "folder": a["folder"], "company": a["company"], "role": a["role"], "note": "no next step recorded"})
+                todos.append({"kind": "nonext", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "url": a["url"], "note": "no next step recorded"})
+
+    todos.sort(key=lambda t: (t["posting_age"] is None, t["posting_age"] or 0, t["company"]))
 
     fam = Counter()
     for r in rows:
@@ -208,7 +242,7 @@ def build(vault, today):
         "built": iso, "today": {"date": iso, "target_min": TARGET_MIN, "target_max": TARGET_MAX, "ready": len(ready),
                                 "packets_complete": len(packet_ok), "sent_today": len(sent_today), "sent_week": len(sent_week),
                                 "week_start": week_start.isoformat()},
-        "funnel": funnel, "leads": leads, "applications": apps_sorted, "todos": todos,
+        "funnel": funnel, "leads": leads, "weeks": weekly(sent, today), "applications": apps_sorted, "todos": todos,
         "requirements": requirements(notes, rows, profile_text(vault)),
         "run_health": run_health(vault), "reasons": reasons, "bands": bands,
         "counts": {"applications": len(apps), "ledger": len(rows), "posting_notes": len(notes), "leads": len(leads)},

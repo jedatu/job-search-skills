@@ -21,12 +21,13 @@ Note format and rules: `references/note-format.md`.
 2. **Update** on a change: `python3 scripts/track_application.py update --vault <vault> --app <folder> [--status S] [--date D] [--applied D] [--next-step T] [--next-step-date D] [--contact NAME] [--event TEXT]`.
    - Marking `applied` happens only after the applicant says they submitted it. Use their date.
    - Status only moves forward. `rejected` and `withdrawn` can follow any open status and are final. A refusal exits 2; tell the applicant and do not work around it.
-   - Ledger `outcome` follows status (screening, interviewing, offer, rejected) through `ledger.py`. Nothing here sets `decision` except create.
+   - Ledger `outcome` follows status (screening, interviewing, offer, rejected) through `ledger.py`. Nothing here sets `decision` except create and discard.
    - Other skills record packet events with `--event`, for example `cover letter drafted, opening C`.
-3. **Report** with `list [--status S] [--open] [--due DATE]`. Use `--due` with today's date to find next steps that are due. Flag any open application with no next step.
-4. **Verify**: `python3 scripts/track_application.py check --vault <vault>`. Fix each problem it prints, with the applicant's approval where it means editing a note by hand.
-5. Commit only `applications/`, `postings/inbox/`, `postings/shortlist/` and `postings/ledger/` for this task. Pull first, push when done.
-6. Close with the next action for the search: the packet step that follows, or the follow-up that is due.
+3. **Discard** a ready packet the applicant will not send: `python3 scripts/track_application.py discard --vault <vault> --app <folder> [--reason TEXT] [--date D] [--dry-run]`. It sets status `withdrawn`, clears the next step, adds a timeline line `discarded, not applying`, and changes the ledger decision from `picked` to `passed`. The folder stays in git. It refuses any application that is not `ready`; for a sent application use `update --status withdrawn`. Do this only when the applicant says to discard it.
+4. **Report** with `list [--status S] [--open] [--due DATE]`. Use `--due` with today's date to find next steps that are due. Flag any open application with no next step.
+5. **Verify**: `python3 scripts/track_application.py check --vault <vault>`. Fix each problem it prints, with the applicant's approval where it means editing a note by hand.
+6. Commit only `applications/`, `postings/inbox/`, `postings/shortlist/` and `postings/ledger/` for this task. Pull first, push when done.
+7. Close with the next action for the search: the packet step that follows, or the follow-up that is due.
 
 ## Checks
 
