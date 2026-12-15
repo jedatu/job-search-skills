@@ -213,6 +213,8 @@ def build(vault, today):
             elif not a["next_step"] and a["status"] in ("screening", "interviewing", "offer"):
                 todos.append({"kind": "nonext", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "note": "no next step recorded"})
 
+    todos.sort(key=lambda t: (t["posting_age"] is None, t["posting_age"] or 0, t["company"]))
+
     fam = Counter()
     for r in rows:
         for code in r.get("reasons") or []:

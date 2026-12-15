@@ -95,6 +95,9 @@ class T(unittest.TestCase):
         self.assertEqual(d["funnel"][2]["n"], sum(1 for x in d["applications"] if x["applied"]))
         ages = {t["folder"]: t["posting_age"] for t in d["todos"]}
         self.assertEqual(ages["northwind-freight-staff-engineer"], 6)  # found 2026-12-10, built 2026-12-16
+        known = [t["posting_age"] for t in d["todos"] if t["posting_age"] is not None]
+        self.assertEqual(known, sorted(known))  # youngest posting first
+        self.assertIsNone(d["todos"][-1]["posting_age"]) if any(t["posting_age"] is None for t in d["todos"]) else None
         kinds = {t["kind"] for t in d["todos"]}
         self.assertIn("due", kinds)
         self.assertIn("prep", kinds)
