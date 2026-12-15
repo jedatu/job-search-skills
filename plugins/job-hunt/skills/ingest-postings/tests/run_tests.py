@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Offline tests against examples/vault. Run: python3 -I tests/run_tests.py (from the skill folder)."""
+import json, shutil, subprocess, sys, tempfile, unittest
+from pathlib import Path
+
+SKILL = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SKILL / "scripts"))
+VAULT_SRC = SKILL.parents[3] / "examples" / "vault"
+import ledger, ingest_postings  # noqa: E402
+
+P = lambda **k: {"source": "greenhouse", "url": "https://boards.example.com/acme/jobs/1", "company": "Acme Robotics",
+                 "title": "Engineering Manager", "text": "Lead a team.", **k}
+
+
+class T(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.vault = self.tmp / "vault"
+        shutil.copytree(VAULT_SRC, self.vault)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def ingest(self, rows, *extra):
+        f = self.tmp / "in.jsonl"
+        f.write_text("\n".join(r if isinstance(r, str) else json.dumps(r) for r in rows) + "\n")
+        return subprocess.run([sys.executable, str(SKILL / "scripts/ingest_postings.py"), "--vault", str(self.vault),
+                               "--input", str(f), "--today", "2026-12-15", *extra], capture_output=True, text=True)
+
+    def ledger_rows(self):
+        return [json.loads(l) for f in sorted((self.vault / "postings/ledger").glob("*.jsonl")) for l in f.read_text().splitlines()]
+
+    def test_new_posting_writes_note_and_ledger(self):
+        r = self.ingest([P(location="Remote, US", technologies=["Python"])])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("new 1, duplicate 0, invalid 0", r.stdout)
+        notes = list((self.vault / "postings/inbox").glob("*.md"))
+        self.assertEqual(len(notes), 1)
+        txt = notes[0].read_text()
+        self.assertTrue(txt.startswith("---\nkey: "))
+        self.assertIn('company: "Acme Robotics"', txt)
+        self.assertIn("status: new", txt)
+        self.assertIn('technologies: ["Python"]', txt)
+        self.assertTrue(txt.endswith("Lead a team.\n"))
+        row = self.ledger_rows()[0]
+        self.assertEqual(list(row), list(ledger.FIELDS))
+        self.assertEqual((row["found"], row["score"], row["decision"]), ("2026-12-15", None, None))
+        self.assertTrue((self.vault / "postings/ledger/2026-12.jsonl").is_file())
+
+    def test_rerun_is_duplicate_and_writes_nothing(self):
+        self.ingest([P()])
+        r = self.ingest([P()])
+        self.assertIn("new 0, duplicate 1", r.stdout)
+        self.assertEqual(len(self.ledger_rows()), 1)
+        self.assertEqual(len(list((self.vault / "postings/inbox").glob("*.md"))), 1)
+
+    def test_dedupe_within_batch_and_tracking_params(self):
+        r = self.ingest([P(), P(url="https://www.boards.example.com/acme/jobs/1/?utm_source=x#apply")])
+        self.assertIn("new 1, duplicate 1", r.stdout)
+
+    def test_same_url_retitled_is_duplicate_but_gh_jid_distinguishes(self):
+        self.ingest([P()])
+        self.assertIn("duplicate 1", self.ingest([P(title="Engineering Manager II")]).stdout)
+        a = P(url="https://x.example.com/careers?gh_jid=1", title="A")
+        b = P(url="https://x.example.com/careers?gh_jid=2", title="B")
+        self.assertIn("new 2", self.ingest([a, b]).stdout)
+
+    def test_invalid_lines_reported_valid_still_ingested(self):
+        bad = {k: v for k, v in P().items() if k != "text"}
+        r = self.ingest([bad, "not json", P(url="ftp://x"), P(url="https://ok.example.com/j/2", title="Staff Engineer"),
+                         P(url="https://ok.example.com/j/3", technologies="Python")])
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("new 1, duplicate 0, invalid 4", r.stdout)
+        self.assertIn("missing or empty text", r.stderr)
+        self.assertEqual(len(self.ledger_rows()), 1)
+
+    def test_dry_run_writes_nothing(self):
+        r = self.ingest([P()], "--dry-run")
+        self.assertIn("new 1", r.stdout)
+        self.assertFalse((self.vault / "postings").exists())
+
+    def test_corrupt_ledger_fails_loudly(self):
+        d = self.vault / "postings/ledger"
+        d.mkdir(parents=True)
+        (d / "2026-11.jsonl").write_text("{broken\n")
+        r = self.ingest([P()])
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("corrupt ledger line", r.stderr)
+        self.assertFalse((self.vault / "postings/inbox").exists())
+
+    def test_checks_earlier_months(self):
+        self.ingest([P()])
+        old = self.vault / "postings/ledger/2026-12.jsonl"
+        old.rename(old.with_name("2026-10.jsonl"))
+        self.assertIn("duplicate 1", self.ingest([P()]).stdout)
+
+    def test_ledger_update_limited_fields(self):
+        self.ingest([P()])
+        key = self.ledger_rows()[0]["key"]
+        run = lambda *a: subprocess.run([sys.executable, str(SKILL / "scripts/ledger.py"), *a, "--vault", str(self.vault),
+                                         "--key", key], capture_output=True, text=True)
+        r = run("update", "--score", "72", "--reasons", "loc:relocation,skills:missing:go", "--decision", "picked")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        row = self.ledger_rows()[0]
+        self.assertEqual((row["score"], row["decision"], row["url"]), (72, "picked", P()["url"]))
+        self.assertEqual(row["reasons"], ["loc:relocation", "skills:missing:go"])
+        self.assertNotEqual(run("update", "--decision", "maybe").returncode, 0)
+        with self.assertRaises(SystemExit):
+            ledger.update_line(self.vault, key, {"url": "x"})
+        self.assertNotEqual(subprocess.run([sys.executable, str(SKILL / "scripts/ledger.py"), "lookup", "--vault",
+                                            str(self.vault), "--key", "nope"], capture_output=True).returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

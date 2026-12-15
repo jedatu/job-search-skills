@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Posting handed to ingest-postings (one JSON object per JSONL line)",
+  "type": "object",
+  "required": ["source", "url", "company", "title", "text"],
+  "properties": {
+    "source": {"type": "string", "minLength": 1},
+    "url": {"type": "string", "pattern": "^https?://[^\\s]+$"},
+    "company": {"type": "string", "minLength": 1},
+    "title": {"type": "string", "minLength": 1},
+    "text": {"type": "string", "minLength": 1},
+    "location": {"type": "string"},
+    "salary": {"type": "string"},
+    "posted": {"type": ["string", "number"]},
+    "technologies": {"type": "array", "items": {"type": "string"}},
+    "certifications": {"type": "array", "items": {"type": "string"}}
+  },
+  "additionalProperties": true
+}

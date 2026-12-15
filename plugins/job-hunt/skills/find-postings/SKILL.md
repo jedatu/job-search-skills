@@ -23,7 +23,7 @@ Finds postings. It does not write postings to the vault: `ingest-postings` is th
    `python3 scripts/ats_search.py translate --vault <vault>` prints the `site:` queries. Run each, save the result URLs to a file, then
    `python3 scripts/ats_search.py harvest --vault <vault> --urls <file>` lists boards not yet watched. Propose them to the applicant. Add them to `profile/portals.yaml` only after approval. Individual result pages that are on a watched board are already covered by the feeds.
 4. If `indeed_connector` is enabled, call the Indeed connector with the titles and locations from `searches.yaml`. Map each result to the source contract (`references/source-contract.md`), pass it through the shared filter, and append to the same JSONL. Never scrape LinkedIn, Indeed or Workday pages, and never read Google results pages.
-5. Hand `<work>/postings.jsonl` to `ingest-postings`. If that skill is not built yet, stop here and give the applicant the file path.
+5. Hand `<work>/postings.jsonl` to `ingest-postings`.
 6. For every query, the run report line already went to `postings/runs/YYYY-MM.jsonl` (step 2). Write the same kind of line for steps 3 and 4 (`portal`, `query`, `pages`, `results`, `stop_reason`). Commit the runs file only.
 
 ## Checks
