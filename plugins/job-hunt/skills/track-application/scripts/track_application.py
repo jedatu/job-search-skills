@@ -242,11 +242,37 @@ def check(a):
     sys.exit(2 if errs else 0)
 
 
+def discard(a):
+    """The applicant will not apply: a ready packet is withdrawn and its posting is marked passed."""
+    v = Path(a.vault)
+    p = v / "applications" / a.app / "application.md"
+    if not p.is_file():
+        die(f"no such application: {p}")
+    fm, _ = split_note(p.read_text())
+    cur = fm_get(fm, "status") or "ready"
+    if cur != "ready":
+        die(f"{a.app} is {cur}; only a ready packet can be discarded. Use update --status withdrawn after an application was sent")
+    day = need_date(a.date, "--date") or date.today().isoformat()
+    post = p.parent / "posting.md"
+    key = fm_get(split_note(post.read_text())[0], "key") if post.is_file() else ""
+    row = next((d for _, _, d in ledger.read_ledger(v) if d.get("key") == key), None) if key else None
+    if not row:
+        die(f"{a.app}: no ledger line for its posting key; nothing changed")
+    reason = re.sub(r"\s+", " ", a.reason or "").strip()
+    ev = "discarded, not applying" + (f": {reason}" if reason else "")
+    ns = argparse.Namespace(vault=a.vault, app=a.app, status="withdrawn", date=day, applied=None, next_step=None, next_step_date=None,
+                            clear_next_step=True, contact=None, event=ev, dry_run=a.dry_run)
+    update(ns)
+    print(f"{'dry run: ' if a.dry_run else ''}ledger decision picked to passed")
+    if not a.dry_run:
+        ledger.update_line(v, key, {"decision": "passed"})
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    c, u, l, k = (sub.add_parser(x) for x in ("create", "update", "list", "check"))
-    for s in (c, u, l, k):
+    c, u, l, k, x = (sub.add_parser(y) for y in ("create", "update", "list", "check", "discard"))
+    for s in (c, u, l, k, x):
         s.add_argument("--vault", required=True)
     c.add_argument("--key")
     c.add_argument("--note")
@@ -260,7 +286,10 @@ def main():
     u.add_argument("--clear-next-step", action="store_true", dest="clear_next_step")
     u.add_argument("--contact", action="append")
     u.add_argument("--event")
-    for s in (c, u):
+    x.add_argument("--app", required=True)
+    x.add_argument("--date")
+    x.add_argument("--reason")
+    for s in (c, u, x):
         s.add_argument("--dry-run", action="store_true", dest="dry_run")
     l.add_argument("--status")
     l.add_argument("--open", action="store_true")
@@ -270,7 +299,7 @@ def main():
         die(f"{n.vault}/profile is missing", 1)
     if n.cmd == "create" and not (n.key or n.note):
         die("give --key or --note")
-    {"create": create, "update": update, "list": lst, "check": check}[n.cmd](n)
+    {"create": create, "update": update, "discard": discard, "list": lst, "check": check}[n.cmd](n)
 
 
 if __name__ == "__main__":
