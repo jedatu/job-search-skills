@@ -1,0 +1,19 @@
+version: 1
+portals:
+  greenhouse:
+    enabled: true
+    boards: []
+  lever:
+    enabled: true
+    boards: []
+  ashby:
+    enabled: true
+    boards: []
+  ats_search:
+    enabled: true
+  aggregator:
+    enabled: false
+    provider: jsearch
+    max_requests: 4
+  indeed_connector:
+    enabled: false

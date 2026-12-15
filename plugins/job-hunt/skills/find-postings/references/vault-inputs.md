@@ -29,5 +29,5 @@ portals:
   indeed_connector: {enabled: false}
 ```
 
-`setup-profile` (later) writes both files. Until then the applicant creates them. Their
+`setup-profile` writes both files and validates them. Their
 absence stops this skill.

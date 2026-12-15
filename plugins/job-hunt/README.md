@@ -21,6 +21,7 @@ Install: `/plugin install job-hunt --marketplace jedatu/job-search-skills`
 | `track-application` | Built (0.8.0). Standard library only. Reuses `mail-check` and `ledger.py` helpers |
 | `outreach` | Built (0.9.0). Standard library only. Drafts only. Reuses `cover-letter` and `check-resume` helpers |
 | `pipeline-dashboard` | Built (0.10.0). Standard library only. Reuses `ingest-postings` and `mail-check` helpers. Publishing needs the artifact tools |
+| `setup-profile` | Built (0.11.0). Needs PyYAML. Calls `check-resume`. Scaffolds the vault, validates `profile/` |
 
 `routines/daily-search.md` holds the prompt for the daily scheduled task. `routines/mail-check.md` holds the prompt for the twice-daily mail check.
 
