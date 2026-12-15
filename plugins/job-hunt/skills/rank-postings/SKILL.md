@@ -9,7 +9,7 @@ Scores postings that `ingest-postings` wrote. Judgment (the four dimensions) com
 
 ## Inputs
 
-- Vault path. Profile files: `applicant.md`, `career-index.md` and the sections of `career-narrative.md` the posting touches, `resume-em.md`, `resume-ic.md`, `criteria.yaml`, `searches.yaml`.
+- Vault path. Profile files: `applicant.md`, `career-index.md` and the sections of `career-narrative.md` the posting touches, `resume-em.md`, `resume-ic.md`, `criteria.yaml`, `searches.yaml`, and `companies.yaml` when `scoring_overrides.company.non_tech_bonus` is above 0.
 - Defaults: `references/defaults.yaml`. `criteria.yaml` `scoring_overrides` merges over them.
 - Reason codes: `references/reason-codes.md`.
 
@@ -35,6 +35,7 @@ Scores postings that `ingest-postings` wrote. Judgment (the four dimensions) com
 
 - Pay can only raise a score. A band top at or above `salary.target_ask` adds 5 points, at or above `salary.threshold` adds 3. No band, no change. `pay:band_short` is a signal, not a penalty.
 - Location orders by the profile's list. Remote in the US costs nothing, home-city hybrid or on-site costs a few points, relocation costs 15 points and never fails a posting. Relocation is for a high match only, so a relocation posting rarely reaches the shortlist.
+- Company type: when `non_tech_bonus` is above 0, a company marked `non_tech` in `profile/companies.yaml` adds that many points to every posting it has. Format: `companies: {<name>: {type: tech|non_tech, reason: "...", date: YYYY-MM-DD}}`. `apply` lists companies not in the file. Research each one before adding it: does it make its money from software or tech itself, or from a regulated or physical business (retail, healthcare, insurance carrier, bank, manufacturer)? A software company serving such an industry is tech unless it carries the regulated business itself. Headquarters in a tech hub is a hint, not a test. Cite what you found in `reason`. When unsure, ask the applicant and add nothing. The applicant may override any entry. Adding entries to `profile/` needs the applicant's agreement.
 - The walk-away figure never appears in any file this skill writes.
 - Applicant decisions (`picked`, `passed`, `applied`) are never overwritten.
 

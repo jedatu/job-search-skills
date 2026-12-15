@@ -46,6 +46,14 @@ NON_US_PHRASES = [
 NON_US_RE = re.compile(r"\b(" + "|".join(re.escape(p) for p in NON_US_PHRASES) + r")\b", re.I)
 
 
+def norm_company(s):
+    return re.sub(r"[^a-z0-9]+", " ", re.sub(r",?\s*(inc|llc|corp|co|ltd)\.?$", "", (s or "").lower().strip())).strip()
+
+
+def company_type(name, cfg):
+    return cfg["_companies"].get(norm_company(name), "unclassified")
+
+
 def deep_merge(a, b):
     out = dict(a)
     for k, v in (b or {}).items():
@@ -76,6 +84,13 @@ def config(vault):
     if not isinstance(crit.get("criteria_v", crit.get("version")), int):
         sys.exit("profile/criteria.yaml needs an integer criteria_v")
     cfg["_v"] = crit.get("criteria_v", crit.get("version"))
+    cfg["_companies"] = {}
+    if cfg["company"]["non_tech_bonus"]:
+        cf = load_yaml(v / "profile" / "companies.yaml")  # fail loudly: a bonus needs the list
+        for name, e in (cf.get("companies") or {}).items():
+            if not isinstance(e, dict) or e.get("type") not in ("tech", "non_tech"):
+                sys.exit(f"profile/companies.yaml: {name}: type must be tech or non_tech")
+            cfg["_companies"][norm_company(name)] = e["type"]
     cfg["_sal"] = sal
     cfg["_searches"] = searches
     return cfg
@@ -165,7 +180,7 @@ def auto_read(fm, text, cfg):
         if re.search(r"(?<![A-Za-z0-9])" + re.escape(kw) + r"(?![A-Za-z0-9])", body, re.I):
             gates.append("gate:keyword")
             break
-    return {"country": country, "work_mode": mode, "place": seg, "band": parse_band(fm.get("salary", "")), "gates": gates}
+    return {"company_type": company_type(fm.get("company", ""), cfg), "country": country, "work_mode": mode, "place": seg, "band": parse_band(fm.get("salary", "")), "gates": gates}
 
 
 def adjustments(auto, j, cfg):
@@ -184,6 +199,11 @@ def adjustments(auto, j, cfg):
             key = "relocation"
         adj += loc[key]
         codes.append(f"loc:{key}")
+    if auto["company_type"] == "non_tech":
+        adj += cfg["company"]["non_tech_bonus"]
+        codes.append("company:non_tech")
+    elif auto["company_type"] == "unclassified" and cfg["company"]["non_tech_bonus"]:
+        codes.append("company:unclassified")
     band = auto["band"]
     if j.get("salary_top"):
         band = (j.get("salary_bottom") or j["salary_top"], j["salary_top"])
@@ -324,6 +344,10 @@ def cmd_apply(a):
           ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
     for key, fm, score, gates, reasons, path, dest, *_ in sorted(done, key=lambda r: -(r[2] if r[2] is not None else -1))[:15]:
         print(f"  {score if score is not None else '--':>3}  {fm.get('company')} | {fm.get('title')}  [{', '.join(reasons)}]")
+    if cfg["company"]["non_tech_bonus"]:
+        un = sorted({fm.get("company") for _, fm, *_ in done if company_type(fm.get("company", ""), cfg) == "unclassified"})
+        if un:
+            print(f"unclassified companies (research, then add to profile/companies.yaml): {', '.join(un)}")
     for r in rejects:
         print("rejected " + r, file=sys.stderr)
     sys.exit(2 if rejects else 0)
