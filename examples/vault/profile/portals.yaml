@@ -1,0 +1,19 @@
+version: 1
+portals:
+  greenhouse:
+    enabled: true
+    boards: [acme-robotics]
+  lever:
+    enabled: true
+    boards: [globex-labs]
+  ashby:
+    enabled: true
+    boards: [initech-ai]
+  ats_search:
+    enabled: true
+  aggregator:
+    enabled: false
+    provider: jsearch
+    max_requests: 4
+  indeed_connector:
+    enabled: false

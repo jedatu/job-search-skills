@@ -1,0 +1,26 @@
+[
+ {
+  "text": "AI Engineer",
+  "hostedUrl": "https://jobs.lever.co/globex-labs/a1",
+  "categories": {
+   "location": "Remote"
+  },
+  "workplaceType": "remote",
+  "descriptionPlain": "Build agents.",
+  "additionalPlain": "",
+  "createdAt": 1796860800000,
+  "salaryRange": {
+   "min": 120000,
+   "max": 140000
+  }
+ },
+ {
+  "text": "Principal Engineer",
+  "hostedUrl": "https://jobs.lever.co/globex-labs/a2",
+  "categories": {
+   "location": "Springfield"
+  },
+  "descriptionPlain": "No pay listed.",
+  "createdAt": 1796860800000
+ }
+]

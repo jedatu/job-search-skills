@@ -1,0 +1,30 @@
+# job-hunt plugin
+
+Skills for running a job search with an AI agent. Every skill takes the path of a private
+vault and reads the applicant's profile from `<vault>/profile/`. This plugin holds no
+applicant data.
+
+Install: `/plugin install job-hunt --marketplace jedatu/job-search-skills`
+
+## Skills
+
+| Skill | Status |
+|---|---|
+| `find-postings` | Built (0.1.0) |
+
+The rest are listed in the repo's `AGENTS.md` and are built in PRD order.
+
+## Dependencies
+
+- Python 3.10 or newer.
+- `PyYAML` (`pip install pyyaml`), used to read `searches.yaml` and `portals.yaml`.
+
+## Secrets (aggregator portal only)
+
+| Variable | Used by | Host to allow on the environment |
+|---|---|---|
+| `JSEARCH_API_KEY` | `portals/jsearch.py` | `api.openwebninja.com` |
+| `JOBSPIPE_API_KEY` | `portals/jobspipe.py` | `api.jobspipe.dev` |
+
+The public ATS feeds need these hosts on the allowlist and no key:
+`boards-api.greenhouse.io`, `api.lever.co`, `api.ashbyhq.com`.

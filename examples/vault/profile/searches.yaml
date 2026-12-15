@@ -1,0 +1,17 @@
+version: 1
+tracks:
+  em:
+    titles_keep: [Engineering Manager, Director of Engineering]
+    titles_drop: [Intern, Sales]
+  ic:
+    titles_keep: [Staff Engineer, Principal Engineer, Forward Deployed Engineer, AI Engineer]
+    titles_drop: [Intern, Sales]
+locations:
+  remote: true
+  onsite: [Springfield]
+  countries: [US]
+keywords:
+  exclude: [Clearance]
+max_age_days: 14
+pay:
+  min_base_usd: 150000
