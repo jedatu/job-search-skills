@@ -1,7 +1,7 @@
 # job-search-skills
 
 Skills for running a job search with an AI agent: tailoring resumes and cover letters
-from an approved snippet bank, ranking job postings against personal criteria, tracking
+from approved resume bases and banks, ranking job postings against personal criteria, tracking
 applications, and preparing for interviews.
 
 This repo holds **instructions and scripts only**. Its skills read and write a separate,
@@ -65,12 +65,16 @@ All applicant-specific data and settings come from the private vault repo, never
 Skills assume this layout in the vault. Change it here and in the vault's `CLAUDE.md`
 together.
 
-- `profile/resume-master.md`, `profile/criteria.yaml`
-- `snippets/approved/`, `snippets/candidates/`
-- `narratives/`
-- `postings/inbox/`, `postings/shortlist/`, `postings/ledger/YYYY-MM.jsonl`, `postings/raw/YYYY-MM.jsonl.gz`
-- `applications/<company>-<role>/` with `application.md`, `posting.md`, `resume.md`, `cover-letter.md`, `notes.md`
-- `companies/<company>.md`
+- `profile/`, the only folder that holds applicant facts: `applicant.md`, `career-narrative.md`,
+  `career-index.md`, `resume-em.md`, `resume-ic.md`, `bullet-bank.md`, `summary-bank.md`,
+  `criteria.yaml`, `searches.yaml`, `portals.yaml`, `application-answers.md`
+- `postings/inbox/`, `postings/shortlist/`, `postings/ledger/YYYY-MM.jsonl`,
+  `postings/runs/YYYY-MM.jsonl`. There is no full-text archive of postings.
+- `applications/<company>-<role>/` with `application.md`, `posting.md`, `resume.md`,
+  `cover-letter.md`, `cover-letter-reasoning.md`, `contact.md`, and when an interview comes up
+  `company-cheat-sheet.md` and `talking-points.md`
+- `reviews/YYYY-MM-DD.md`
+- `prep-materials/`, `linkedin/`, `communication/`, `tracking/mail-checks/`
 
 Note formats (frontmatter fields, ledger line shape) are defined in the vault's `CLAUDE.md`.
 Skills must read those fields by name and must not invent new ones without updating both files.
@@ -81,11 +85,12 @@ Skills must read those fields by name and must not invent new ones without updat
    salaries, resumes, or real postings I've applied to. Examples use the fictional person
    in `examples/vault/`.
 2. **Skills never send anything.** Messages and applications are saved as drafts.
-3. **Skills never invent resume content.** Output text comes from `snippets/approved/`.
-   Anything new goes to `snippets/candidates/` for review.
+3. **Skills never invent resume content.** Resume text comes from `profile/resume-em.md`,
+   `resume-ic.md`, `bullet-bank.md` and `summary-bank.md`. New wording is proposed in chat
+   and added to a bank only after the applicant approves it.
 4. **Fail loudly.** If a vault file, connector, or tool is missing, say exactly what's
    missing and stop. No placeholders, mocks, or guesses.
-5. **Deterministic work goes in scripts.** Hashing, deduplication, snippet matching, and
+5. **Deterministic work goes in scripts.** Hashing, deduplication, resume wording checks, and
    ledger writes belong in `scripts/`, not in prose instructions.
 
 ## Writing a skill
@@ -96,7 +101,7 @@ Skills must read those fields by name and must not invent new ones without updat
   when the skill gets picked, so name the situations and trigger words.
 - Keep `SKILL.md` short: steps, inputs, outputs, and checks. Move long reference material
   to `references/` and say when to load it.
-- Each skill ends with a verification step (run `snippet-guard`, validate frontmatter,
+- Each skill ends with a verification step (run `check-resume` on any resume output, validate frontmatter,
   confirm files were written).
 
 ## Scripts
