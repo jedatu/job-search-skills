@@ -19,3 +19,5 @@ location:              # points added after weighting; relocation lowers, never 
   home_hybrid: -3
   home_onsite: -6
   relocation: -15
+company:               # needs profile/companies.yaml when the bonus is not 0
+  non_tech_bonus: 0    # points for a company the profile marks non_tech; 0 turns it off

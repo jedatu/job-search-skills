@@ -146,6 +146,31 @@ class T(unittest.TestCase):
         r = self.run_rank("queue", "--stale")
         self.assertEqual(len(r.stdout.splitlines()), 1)
 
+    def test_non_tech_bonus_and_unclassified(self):
+        crit = self.vault / "profile/criteria.yaml"
+        crit.write_text(crit.read_text().replace("scoring_overrides: {}", "scoring_overrides: {company: {non_tech_bonus: 8}}"))
+        (self.vault / "profile/companies.yaml").write_text(
+            "companies:\n  Acme Robotics: {type: non_tech, reason: fictional, date: 2026-12-15}\n")
+        self.ingest([P(1), P(2, company="Globex Labs", title="Principal Engineer")])
+        q = self.queue()
+        self.assertEqual({j["company"]: j["auto"]["company_type"] for j in q.values()},
+                         {"Acme Robotics": "non_tech", "Globex Labs": "unclassified"})
+        r = self.apply([{"key": j["key"], "dims": DIMS(60)} for j in q.values()])
+        self.assertIn("unclassified companies", r.stdout)
+        self.assertIn("Globex Labs", r.stdout.split("unclassified companies")[1])
+        by = {j["company"]: self.ledger(j["key"]) for j in q.values()}
+        self.assertEqual(by["Acme Robotics"]["score"], 68)
+        self.assertIn("company:non_tech", by["Acme Robotics"]["reasons"])
+        self.assertEqual(by["Globex Labs"]["score"], 60)
+        self.assertIn("company:unclassified", by["Globex Labs"]["reasons"])
+
+    def test_bonus_without_companies_file_fails_loudly(self):
+        crit = self.vault / "profile/criteria.yaml"
+        crit.write_text(crit.read_text().replace("scoring_overrides: {}", "scoring_overrides: {company: {non_tech_bonus: 8}}"))
+        r = self.run_rank("queue")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("companies.yaml", r.stderr)
+
     def test_missing_criteria_fails_loudly(self):
         (self.vault / "profile/criteria.yaml").unlink()
         r = self.run_rank("queue")
