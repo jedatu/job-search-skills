@@ -69,7 +69,7 @@ class T(unittest.TestCase):
         # rank them: A strong, B weak
         ka, kb = rows["Staff Engineer A"]["key"], rows["Staff Engineer B"]["key"]
         dims = lambda v: {"technical": v, "experience": v, "alignment": v, "culture": v}
-        j = self.jsonl("j.jsonl", [{"key": ka, "dims": dims(85)}, {"key": kb, "dims": dims(30)}])
+        j = self.jsonl("j.jsonl", [{"key": ka, "dims": dims(85), "reasons": ["align:track"]}, {"key": kb, "dims": dims(30), "reasons": ["align:track"]}])
         self.run_py(RANK, "apply", "--vault", self.v(), "--input", j)
         rep = self.run_py(REC, "report", "--vault", self.v(), "--before", str(self.tmp / "before.jsonl"))
         verdict = {json.loads(l)["key"]: json.loads(l)["verdict"] for l in rep.stdout.splitlines()}
@@ -89,7 +89,7 @@ class T(unittest.TestCase):
         keys = self.setup_passed([P(1)])
         k = keys[0]
         self.run_py(LED, "update", "--vault", self.v(), "--key", k, "--decision", "passed")
-        j = self.jsonl("j.jsonl", [{"key": k, "dims": {d: 90 for d in ("technical", "experience", "alignment", "culture")}}])
+        j = self.jsonl("j.jsonl", [{"key": k, "dims": {d: 90 for d in ("technical", "experience", "alignment", "culture")}, "reasons": ["align:track"]}])
         self.run_py(RANK, "apply", "--vault", self.v(), "--input", j)
         self.run_py(REC, "reopen", "--vault", self.v(), "--keys", k)
         self.assertIsNone(self.ledger(k)["decision"])
@@ -101,7 +101,7 @@ class T(unittest.TestCase):
 
     def test_current_criteria_skipped_unless_all(self):
         k = self.setup_passed([P(1)])[0]
-        j = self.jsonl("j.jsonl", [{"key": k, "dims": {d: 50 for d in ("technical", "experience", "alignment", "culture")}}])
+        j = self.jsonl("j.jsonl", [{"key": k, "dims": {d: 50 for d in ("technical", "experience", "alignment", "culture")}, "reasons": ["align:track"]}])
         self.run_py(RANK, "apply", "--vault", self.v(), "--input", j)
         self.run_py(LED, "update", "--vault", self.v(), "--key", k, "--decision", "passed")
         self.assertEqual(self.run_py(REC, "list", "--vault", self.v()).stdout.strip(), "")
