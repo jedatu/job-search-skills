@@ -1,6 +1,7 @@
 # Applicant
 
 - Name: Casey Example
+- Phone: (555) 010-0100, mobile
 - Email for applications: casey@example.com
 
 ## Job mail
@@ -13,3 +14,7 @@
 - Off-resume employers: Initech Holdings
 - Earliest year on a resume: 2008
 - Banned phrases: 25+
+
+## Letter checks
+
+- Banned phrases: laid off, downsizing

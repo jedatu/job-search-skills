@@ -16,6 +16,7 @@ Install: `/plugin install job-hunt --marketplace jedatu/job-search-skills`
 | `mail-check` | Built (0.4.0). Standard library only. Needs the Gmail connector |
 | `check-resume` | Built (0.5.0). Standard library only |
 | `tailor-resume` | Built (0.5.0). Standard library only. Calls `check-resume` |
+| `cover-letter` | Built (0.6.0). Standard library only. Reuses `check-resume`'s parser |
 
 `routines/daily-search.md` holds the prompt for the daily scheduled task. `routines/mail-check.md` holds the prompt for the twice-daily mail check.
 
