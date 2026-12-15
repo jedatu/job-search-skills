@@ -17,9 +17,9 @@ h1{font-size:20px;margin:0 0 2px}h2{font-size:16px;margin:28px 0 8px;border-bott
 .bar{height:16px;background:var(--line);border-radius:4px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--acc)}
 .frow{display:grid;grid-template-columns:150px 1fr 48px;gap:8px;align-items:center;margin:4px 0}
 table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
-td:nth-child(n+4):not(.mut){white-space:nowrap}.pill{white-space:nowrap}
+td:nth-child(n+4):not(.mut):not(.why){white-space:nowrap}.pill{white-space:nowrap}
 th{color:var(--mut);font-weight:500;font-size:12px}
-.tbl{overflow-x:auto}.age{white-space:nowrap}
+.tbl{overflow-x:auto}.why{min-width:210px}.why span{display:inline-block;white-space:nowrap}.age{white-space:nowrap}
 button,select,input{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:3px 8px;cursor:pointer}
 button:hover{border-color:var(--acc)}
 .pill{display:inline-block;border:1px solid var(--line);border-radius:10px;padding:0 8px;font-size:12px}
@@ -49,6 +49,7 @@ button:hover{border-color:var(--acc)}
 <h2>Leads to pick</h2>
 <div class="mut" id="leadnote"></div>
 <div class="tbl"><table id="leads"><thead><tr><th>Score</th><th>Company</th><th>Title</th><th>Location</th><th>Pay</th><th>Why</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
+<div class="mut" id="legend">✅ strong skills · ❌ skill gap · 🎯 fit · 💰 pay · 🏭 company · 📏 level · 📍 location · 🗣 culture · ↔ track · 🚀 stretch. Hover a reason for its code.</div>
 
 </section>
 <section class="panel" role="tabpanel" id="panel-applications" aria-labelledby="tab-applications" hidden>
@@ -88,6 +89,15 @@ async function copy(text){
   catch(e){const ta=el('textarea',{style:'position:fixed;opacity:0'});ta.value=text;document.body.append(ta);ta.select();
     let ok=false;try{ok=document.execCommand('copy');}catch(_){}ta.remove();toast(ok?'Copied. Paste it into the Project chat.':'Copy failed. Request: '+text);}
 }
+const ICON={align:'🎯',pay:'💰',company:'🏭',exp:'📏',loc:'📍',culture:'🗣',track:'↔',gate:'🚫'};
+function reasonText(code){
+  const parts=code.split(':'), pre=parts[0], rest=parts.slice(1).join(':').replace(/_/g,' ');
+  if(pre==='skills'&&parts[1]==='missing')return parts.length>2?'❌ '+parts.slice(2).join(':'):'❌ missing skills';
+  if(pre==='skills'&&parts[1]==='strong')return '✅ strong';
+  if(ICON[pre])return ICON[pre]+(rest?' '+rest:'');
+  return code;
+}
+function reasonSpans(codes){const out=[];codes.forEach((c,i)=>{if(i)out.push(' · ');out.push(el('span',{title:c},reasonText(c)));});return out;}
 function card(label,val,sub,cls){return el('div',{class:'card'},el('div',{class:'mut'},label),el('div',{class:'big '+(cls||'')},val),sub?el('div',{class:'mut'},sub):null);}
 
 $('built').textContent = 'Built ' + D.built + ' from ' + D.counts.applications + ' applications and ' + D.counts.ledger + ' postings seen.';
@@ -106,8 +116,8 @@ $('leadnote').textContent = LN.length ? LN.length + ' shortlisted postings with 
 const lt = document.querySelector('#leads tbody');
 for (const x of LN) {
   const link = /^https:\/\//.test(x.url) ? el('a',{href:x.url,target:'_blank',rel:'noopener'},x.title) : x.title;
-  lt.append(el('tr',null,el('td',null,el('b',null,x.score),x.stretch?el('span',{class:'pill'},'stretch'):null),el('td',null,x.company),el('td',null,link),el('td',{class:'mut'},x.location),el('td',{class:'mut'},x.salary),
-    el('td',{class:'mut'},x.reasons.join(', ')),
+  lt.append(el('tr',null,el('td',null,el('b',null,x.score),null),el('td',null,x.company),el('td',null,link),el('td',{class:'mut'},x.location),el('td',{class:'mut'},x.salary),
+    el('td',{class:'why'},...(x.stretch?[el('span',{title:'stretch'},'🚀'),x.reasons.length?' · ':'']:[]),...reasonSpans(x.reasons)),
     el('td',null,el('button',{on:{click:()=>copy('Pick posting '+x.key+' ('+x.company+', '+x.title+'): create its application packet.')}},'Pick'),' ',
       el('button',{on:{click:()=>copy('Pass on posting '+x.key+' ('+x.company+', '+x.title+').')}},'Pass'))));
 }
@@ -153,10 +163,10 @@ const R=D.requirements;
 $('req').append(
   list('Technologies asked for',R.technologies,r=>[r.name+' ',el('span',{class:'mut'},'×'+r.count+' '),el('span',{class:r.held?'ok':'warn'},r.held?'in profile':'not in profile')],'No technologies recorded on postings yet.'),
   list('Certifications asked for',R.certifications,r=>[r.name+' ',el('span',{class:'mut'},'×'+r.count+' '),el('span',{class:r.held?'ok':'warn'},r.held?'in profile':'not in profile')],'No certifications recorded on postings yet.'),
-  list('Skills the ranking found missing',R.missing_from_reasons,r=>[r.name+' ',el('span',{class:'mut'},'×'+r.count)],'None.'));
+  list('Skills the ranking found missing',R.missing_from_reasons,r=>['❌ '+r.name+' ',el('span',{class:'mut'},'×'+r.count)],'None.'));
 
 $('rank').append(
-  list('Top reason codes',D.reasons,r=>[r.code+' ',el('span',{class:'mut'},'×'+r.n)],'No reasons recorded.'),
+  list('Top reason codes',D.reasons,r=>[el('span',{title:r.code},reasonText(r.code)),' ',el('span',{class:'mut'},'×'+r.n)],'No reasons recorded.'),
   list('Pick rate by score band',D.bands,b=>[b.band+': '+b.n+' postings, '+b.picked+' picked, '+b.passed+' passed, ',el('b',null,b.pick_rate==null?'no decisions':b.pick_rate+'% picked')],''));
 
 const H=D.run_health;
