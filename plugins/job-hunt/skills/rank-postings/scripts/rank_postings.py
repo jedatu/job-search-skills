@@ -116,13 +116,16 @@ def classify_location(loc):
             continue
         s = seg.lower()
         mode = "remote" if "remote" in s else "hybrid" if "hybrid" in s else "onsite"
+        rest = NON_US_RE.sub("", US_RE.sub("", seg))
+        if mode == "onsite" and not re.search(r"[A-Za-z]", rest):
+            mode = "unknown"  # a bare country says nothing about on-site or remote
         if STATE_RE.search(seg) or US_RE.search(seg):
             country = "US"
         elif NON_US_RE.search(seg):
             country = "other"
         else:
             country = "unknown"
-        rank = ({"US": 0, "unknown": 1, "other": 2}[country], {"remote": 0, "hybrid": 1, "onsite": 2}[mode])
+        rank = ({"US": 0, "unknown": 1, "other": 2}[country], {"remote": 0, "unknown": 1, "hybrid": 2, "onsite": 3}[mode])
         if best is None or rank < best[0]:
             best = (rank, country, mode, seg)
     if best is None:
@@ -170,9 +173,9 @@ def adjustments(auto, j, cfg):
     country = j.get("country") or auto["country"]
     mode = j.get("work_mode") or auto["work_mode"]
     loc = cfg["location"]
-    if country == "unknown":
-        codes.append("loc:unverified")
-    if mode != "remote":
+    if country == "unknown" or mode == "unknown":
+        codes.append("loc:unverified")  # work_mode or country in the line settles it
+    if mode not in ("remote", "unknown"):
         home = [h.lower() for h in (cfg["_searches"].get("locations") or {}).get("onsite") or []]
         place = (auto["place"] or "").lower()
         if any(h in place for h in home):

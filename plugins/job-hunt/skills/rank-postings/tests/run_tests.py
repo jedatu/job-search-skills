@@ -58,6 +58,9 @@ class T(unittest.TestCase):
         self.assertEqual(c("Remote")[0], "unknown")
         self.assertEqual(c("Bellevue, WA, USA")[0], "US")
         self.assertEqual(c("Remote Canada")[0], "other")
+        self.assertEqual(c("United States")[:2], ("US", "unknown"))
+        self.assertEqual(c("USA")[:2], ("US", "unknown"))
+        self.assertEqual(c("San Francisco, CA")[:2], ("US", "onsite"))
 
     def test_band_parse(self):
         self.assertEqual(rp.parse_band("$246.5K – $395.6K • Multiple Ranges"), (246500, 395600))
