@@ -3,8 +3,8 @@
 Translation step: each query is free text "<title> jobs in <place>" plus date_posted and
 work_from_home. One query per title in the first `max_titles` keep-titles of each track,
 for remote and then for each on-site city. `max_requests` caps total requests per run
-(free plan: 200 a month). Response shape of search-v2 is read tolerantly (data list;
-cursor from `cursor` or `next_cursor`) and is unverified until a live run."""
+(free plan: 200 a month). Response shape of search-v2 is read tolerantly (live run 2026-12-15:
+`data` is {jobs: [...], cursor})."""
 import os
 import urllib.parse
 import lib
@@ -70,8 +70,9 @@ def run(name, searches, cfg, ctx):
                 break
             used += 1
             pages += 1
-            out += [_map(j) for j in d.get("data") or []]
-            cursor = d.get("cursor") or d.get("next_cursor")
+            dd = d.get("data") or {}
+            out += [_map(j) for j in (dd.get("jobs") if isinstance(dd, dict) else dd) or []]
+            cursor = (dd.get("cursor") if isinstance(dd, dict) else None) or d.get("cursor") or d.get("next_cursor")
             if not cursor:
                 break
             if pages >= max_pages:
