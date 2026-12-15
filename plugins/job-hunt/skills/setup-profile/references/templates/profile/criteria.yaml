@@ -1,0 +1,11 @@
+criteria_v: 1
+# Salary answer, by the top of the posted base band:
+#   under threshold: say the top of the band
+#   at or above threshold: band bottom + percent_of_range % of the range, never below threshold
+salary:
+  basis: base
+  target_ask: null
+  threshold: null
+  percent_of_range: 85
+  walk_away: null          # private; never copied outside profile/
+scoring_overrides: {}

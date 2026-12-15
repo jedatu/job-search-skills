@@ -1,0 +1,4 @@
+# Company type for the non-tech score bonus. non_tech only when the company does the regulated or
+# physical business itself. A software company serving such an industry is tech. Research a company
+# before adding it.
+companies: {}
