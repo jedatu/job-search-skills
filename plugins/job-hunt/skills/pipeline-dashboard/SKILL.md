@@ -1,0 +1,35 @@
+---
+name: pipeline-dashboard
+description: Use after a ranking run, after an application status change, or when asked for the dashboard, today's count against the 3 to 5 target, the funnel, what is open or due, what skills postings ask for, or how the search runs are doing. Rebuilds the dashboard page from the vault and republishes it as an artifact.
+---
+
+# pipeline-dashboard
+
+Builds one self-contained HTML page from the vault and publishes it as the artifact "Job search dashboard" in the Project's Library. `scripts/pipeline_dashboard.py` does all the counting. It only reads the vault. The page holds applicant data, so it is never written into this repo or the vault, and never published anywhere but a private artifact.
+
+## Inputs
+
+- Vault path. `profile/` must exist.
+- Today's date, if not the machine's date.
+
+## Steps
+
+1. Pull the vault.
+2. Build into a scratch folder outside both repos: `python3 scripts/pipeline_dashboard.py build --vault <vault> --out <scratch>/index.html [--today D] [--json <scratch>/data.json]`. It prints the counts. A missing `profile/` exits non-zero: say so and stop.
+3. Publish `<scratch>/index.html` as the artifact titled `Job search dashboard`. Look for it first with `list_artifacts`; republish the same artifact when it exists, so the link stays the same. Leave it private. Say plainly if the artifact tools are missing and stop; do not paste the page into chat.
+4. Verify: the artifact's version changed, and the counts in the page match the script's printed counts (applications, ledger lines, ready, sent today, sent this week).
+5. Report in this order: sent today and this week against 3 to 5, packets ready to send, anything due, portals that did not finish cleanly, the link.
+
+## What the page shows
+
+Today against target, funnel, to-dos, applications list, requirements and gaps, run health, and the top reason codes with pick rate by score band. Definitions are in `references/definitions.md`. Read it before changing a number.
+
+## Buttons
+
+Each application row has two buttons, research a follow-up and prep for an interview. A published page cannot start Project work, so the buttons copy a ready-made request to paste into the Project chat. Why, and the one other route, is in `references/button-options.md`.
+
+## Checks
+
+- `python3 -I tests/run_tests.py` passes (offline, against `examples/vault`).
+- Building against `examples/vault` unchanged exits 0.
+- The output file is not under a git repo you are about to commit.

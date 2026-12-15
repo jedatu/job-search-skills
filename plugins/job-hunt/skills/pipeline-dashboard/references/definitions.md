@@ -1,0 +1,22 @@
+# Dashboard definitions
+
+All counts come from the vault. Nothing is stored between builds.
+
+| Item | Definition |
+|---|---|
+| Sent today, this week | Application notes whose `applied` date is today, or falls from Monday of this week through today |
+| Packets ready | Notes with status `ready` that have both `resume.md` and `cover-letter.md`. Ready notes missing one are listed as "Finish packet" |
+| Funnel: Found | Every line in `postings/ledger/` |
+| Funnel: Shortlisted or picked | Keys of notes in `postings/shortlist/`, plus ledger lines with decision `picked` |
+| Funnel: Applied (ever) | Application notes with an `applied` date |
+| Funnel: Screening, Interviewing, Offer, Rejected, Withdrawn | Application notes by current status, not cumulative |
+| To-do: Send | Status `ready` with resume and letter present |
+| To-do: Prep interview | Status `screening` or `interviewing` without both `company-cheat-sheet.md` and `talking-points.md` |
+| To-do: Due | Open note whose `next_step_date` is today or earlier |
+| To-do: Set next step | Screening, interviewing or offer with no `next_step` |
+| Technologies, certifications asked for | Counts of `technologies` and `certifications` in notes still in `postings/inbox/` and `postings/shortlist/`. Picked postings leave those folders, so these counts describe the live pool |
+| In profile | The name appears as a whole word in `profile/` applicant, narrative, bases or banks. It means mentioned, not claimed: a narrative line saying a skill stays off the resume still counts. Treat it as a prompt to check |
+| Skills the ranking found missing | Ledger reasons `skills:missing:<tech>`, counted over every ranked posting |
+| Top reason codes | Ledger reasons counted by code, with every `skills:missing:*` folded into one |
+| Pick rate by band | Picked divided by picked plus passed among scored postings in the band. Postings with no decision are left out of the rate |
+| Run health | The latest `run_id` in `postings/runs/`. A query whose stop reason is not `no_more_pages`, `max_pages`, `complete` or `done` is listed as not finished cleanly |

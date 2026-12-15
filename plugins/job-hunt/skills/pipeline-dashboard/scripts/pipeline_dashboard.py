@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""Pipeline dashboard builder. Standard library only. Reads a vault, writes one self-contained HTML file.
+
+  pipeline_dashboard.py build --vault V --out FILE [--today YYYY-MM-DD] [--json FILE]
+
+Reads applications/*/application.md, postings/{inbox,shortlist}/*.md, postings/ledger/*.jsonl,
+postings/runs/*.jsonl and profile/ (to tell which technologies and certifications the record holds).
+Writes only FILE (and --json if given). Put FILE outside the public repo: it holds applicant data.
+Exit 0 ok, 1 failure."""
+import argparse
+import json
+import re
+import sys
+from collections import Counter
+from datetime import date, timedelta
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1] / "ingest-postings" / "scripts"))
+sys.path.insert(0, str(HERE.parents[1] / "mail-check" / "scripts"))
+import ledger  # noqa: E402
+from mail_check import split_note, fm_get  # noqa: E402
+
+TARGET_MIN, TARGET_MAX = 3, 5
+ORDER = ["ready", "applied", "screening", "interviewing", "offer", "rejected", "withdrawn"]
+OPEN = ("ready", "applied", "screening", "interviewing", "offer")
+BANDS = [("75-100", 75, 101), ("60-74", 60, 75), ("40-59", 40, 60), ("0-39", 0, 40)]
+NON_ADVANCE_RUN_STOPS = {"no_more_pages", "max_pages", "complete", "done"}
+
+
+def parse_list(s):
+    s = s.strip()
+    if not s or s == "[]":
+        return []
+    try:
+        v = json.loads(s)
+        return [str(x) for x in v] if isinstance(v, list) else []
+    except json.JSONDecodeError:
+        return [x.strip().strip('"\'') for x in s.strip("[]").split(",") if x.strip()]
+
+
+def d(s):
+    try:
+        return date.fromisoformat(s.strip())
+    except (ValueError, AttributeError):
+        return None
+
+
+def load_applications(vault, today):
+    apps = []
+    for f in sorted((vault / "applications").glob("*/application.md")):
+        try:
+            fm, body = split_note(f.read_text())
+        except ValueError:
+            sys.exit(f"{f}: no frontmatter")
+        folder = f.parent
+        status = fm_get(fm, "status") or "ready"
+        apps.append({
+            "folder": folder.name, "company": fm_get(fm, "company"), "role": fm_get(fm, "role"),
+            "status": status, "status_date": fm_get(fm, "status_date"), "applied": fm_get(fm, "applied"),
+            "source": fm_get(fm, "source"), "next_step": fm_get(fm, "next_step"), "next_step_date": fm_get(fm, "next_step_date"),
+            "contacts": parse_list(fm_get(fm, "contacts")),
+            "has_resume": (folder / "resume.md").is_file(), "has_letter": (folder / "cover-letter.md").is_file(),
+            "has_prep": (folder / "company-cheat-sheet.md").is_file() and (folder / "talking-points.md").is_file(),
+        })
+    return apps
+
+
+def load_postings(vault):
+    notes = []
+    for sub in ("inbox", "shortlist"):
+        for f in sorted((vault / "postings" / sub).glob("*.md")):
+            try:
+                fm, _ = split_note(f.read_text())
+            except ValueError:
+                continue
+            notes.append({"key": fm_get(fm, "key"), "where": sub, "technologies": parse_list(fm_get(fm, "technologies")),
+                          "certifications": parse_list(fm_get(fm, "certifications"))})
+    return notes
+
+
+def profile_text(vault):
+    p = vault / "profile"
+    parts = []
+    for name in ("applicant.md", "career-narrative.md", "resume-em.md", "resume-ic.md", "bullet-bank.md", "summary-bank.md"):
+        if (p / name).is_file():
+            parts.append((p / name).read_text(errors="ignore"))
+    return "\n".join(parts).lower()
+
+
+def requirements(notes, ledger_rows, held_text):
+    def held(name):
+        return bool(re.search(r"(?<![a-z0-9])" + re.escape(name.lower()) + r"(?![a-z0-9])", held_text))
+    out = {}
+    for field in ("technologies", "certifications"):
+        c = Counter(x.strip() for n in notes for x in n[field] if x.strip())
+        out[field] = [{"name": k, "count": v, "held": held(k)} for k, v in c.most_common(15)]
+    miss = Counter()
+    for r in ledger_rows:
+        for code in r.get("reasons") or []:
+            if code.startswith("skills:missing:"):
+                miss[code.split(":", 2)[2]] += 1
+    out["missing_from_reasons"] = [{"name": k, "count": v} for k, v in miss.most_common(15)]
+    return out
+
+
+def run_health(vault):
+    rows = []
+    for f in sorted((vault / "postings" / "runs").glob("*.jsonl")):
+        for line in f.read_text().splitlines():
+            if line.strip():
+                try:
+                    rows.append(json.loads(line))
+                except json.JSONDecodeError:
+                    sys.exit(f"corrupt run line in {f}")
+    if not rows:
+        return {"last_run": None, "portals": [], "problems": []}
+    last_id = rows[-1].get("run_id")
+    last = [r for r in rows if r.get("run_id") == last_id]
+    portals = {}
+    for r in last:
+        p = portals.setdefault(r.get("portal", "?"), {"portal": r.get("portal", "?"), "queries": 0, "results": 0, "kept": 0, "stops": Counter()})
+        p["queries"] += 1
+        p["results"] += int(r.get("results") or 0)
+        p["kept"] += int(r.get("kept") or 0)
+        p["stops"][r.get("stop_reason") or "unknown"] += 1
+    out = []
+    for p in portals.values():
+        p["stops"] = dict(p["stops"])
+        out.append(p)
+    problems = [{"portal": r.get("portal"), "query": r.get("query"), "stop_reason": r.get("stop_reason")}
+                for r in last if (r.get("stop_reason") or "unknown") not in NON_ADVANCE_RUN_STOPS]
+    return {"last_run": {"run_id": last_id, "ts": last[0].get("ts", "")}, "portals": out, "problems": problems, "queries": len(last)}
+
+
+def build(vault, today):
+    vault = Path(vault)
+    if not (vault / "profile").is_dir():
+        sys.exit(f"missing vault folder: {vault / 'profile'}")
+    apps = load_applications(vault, today)
+    rows = [r for _, _, r in ledger.read_ledger(vault)] if ledger.ledger_dir(vault).is_dir() else []
+    notes = load_postings(vault)
+    iso = today.isoformat()
+    week_start = today - timedelta(days=today.weekday())
+
+    sent = [a for a in apps if d(a["applied"])]
+    sent_today = [a for a in sent if d(a["applied"]) == today]
+    sent_week = [a for a in sent if week_start <= d(a["applied"]) <= today]
+    ready = [a for a in apps if a["status"] == "ready"]
+    packet_ok = [a for a in ready if a["has_resume"] and a["has_letter"]]
+
+    status_counts = Counter(a["status"] for a in apps)
+    shortlist_keys = {n["key"] for n in notes if n["where"] == "shortlist"}
+    picked_keys = {r["key"] for r in rows if r.get("decision") == "picked"}
+    funnel = [
+        {"stage": "Found", "n": len(rows)},
+        {"stage": "Shortlisted or picked", "n": len(shortlist_keys | picked_keys)},
+        {"stage": "Applied (ever)", "n": len(sent)},
+        {"stage": "Screening now", "n": status_counts["screening"]},
+        {"stage": "Interviewing now", "n": status_counts["interviewing"]},
+        {"stage": "Offer now", "n": status_counts["offer"]},
+        {"stage": "Rejected", "n": status_counts["rejected"]},
+        {"stage": "Withdrawn", "n": status_counts["withdrawn"]},
+    ]
+
+    todos = []
+    for a in ready:
+        missing = [n for n, ok in (("resume", a["has_resume"]), ("cover letter", a["has_letter"])) if not ok]
+        todos.append({"kind": "send" if not missing else "packet", "folder": a["folder"], "company": a["company"], "role": a["role"],
+                      "note": "packet ready, submit by hand" if not missing else "missing " + " and ".join(missing)})
+    for a in apps:
+        if a["status"] in ("screening", "interviewing") and not a["has_prep"]:
+            todos.append({"kind": "prep", "folder": a["folder"], "company": a["company"], "role": a["role"], "note": "interview prep not built"})
+        if a["status"] in OPEN and a["status"] != "ready":
+            nd = d(a["next_step_date"])
+            if nd and nd <= today:
+                todos.append({"kind": "due", "folder": a["folder"], "company": a["company"], "role": a["role"],
+                              "note": f"next step due {a['next_step_date']}: {a['next_step']}"})
+            elif not a["next_step"] and a["status"] in ("screening", "interviewing", "offer"):
+                todos.append({"kind": "nonext", "folder": a["folder"], "company": a["company"], "role": a["role"], "note": "no next step recorded"})
+
+    fam = Counter()
+    for r in rows:
+        for code in r.get("reasons") or []:
+            fam[code if not code.startswith("skills:missing") else "skills:missing"] += 1
+    reasons = [{"code": k, "n": v} for k, v in fam.most_common(12)]
+    bands = []
+    for label, lo, hi in BANDS:
+        in_band = [r for r in rows if isinstance(r.get("score"), (int, float)) and lo <= r["score"] < hi]
+        decided = [r for r in in_band if r.get("decision") in ("picked", "passed")]
+        picked = [r for r in in_band if r.get("decision") == "picked"]
+        bands.append({"band": label, "n": len(in_band), "picked": len(picked), "passed": len(decided) - len(picked),
+                      "pick_rate": round(100 * len(picked) / len(decided)) if decided else None})
+
+    apps_sorted = sorted(apps, key=lambda a: (ORDER.index(a["status"]) if a["status"] in ORDER else 99, a["status_date"] or ""), reverse=False)
+    data = {
+        "built": iso, "today": {"date": iso, "target_min": TARGET_MIN, "target_max": TARGET_MAX, "ready": len(ready),
+                                "packets_complete": len(packet_ok), "sent_today": len(sent_today), "sent_week": len(sent_week),
+                                "week_start": week_start.isoformat()},
+        "funnel": funnel, "applications": apps_sorted, "todos": todos,
+        "requirements": requirements(notes, rows, profile_text(vault)),
+        "run_health": run_health(vault), "reasons": reasons, "bands": bands,
+        "counts": {"applications": len(apps), "ledger": len(rows), "posting_notes": len(notes)},
+    }
+    return data
+
+
+def render(data):
+    tpl = (HERE.parent / "assets" / "dashboard.html").read_text()
+    blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+    if "__DATA__" not in tpl:
+        sys.exit("template has no __DATA__ marker")
+    return tpl.replace("__DATA__", blob)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("build")
+    b.add_argument("--vault", required=True)
+    b.add_argument("--out", required=True)
+    b.add_argument("--today")
+    b.add_argument("--json")
+    a = ap.parse_args()
+    today = date.fromisoformat(a.today) if a.today else date.today()
+    data = build(a.vault, today)
+    out = Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(render(data))
+    if a.json:
+        Path(a.json).write_text(json.dumps(data, indent=1, ensure_ascii=False))
+    t, c = data["today"], data["counts"]
+    print(f"dashboard: {c['applications']} applications, {c['ledger']} ledger lines, {c['posting_notes']} posting notes; "
+          f"ready {t['ready']}, sent today {t['sent_today']}, sent this week {t['sent_week']}; wrote {out}")
+
+
+if __name__ == "__main__":
+    main()
