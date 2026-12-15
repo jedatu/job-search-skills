@@ -13,8 +13,9 @@ Install: `/plugin install job-hunt --marketplace jedatu/job-search-skills`
 | `find-postings` | Built (0.1.0) |
 | `ingest-postings` | Built (0.2.0). Standard library only |
 | `rank-postings` | Built (0.3.1). Needs PyYAML |
+| `mail-check` | Built (0.4.0). Standard library only. Needs the Gmail connector |
 
-`routines/daily-search.md` holds the prompt for the daily scheduled task.
+`routines/daily-search.md` holds the prompt for the daily scheduled task. `routines/mail-check.md` holds the prompt for the twice-daily mail check.
 
 The rest are listed in the repo's `AGENTS.md` and are built in PRD order.
 
