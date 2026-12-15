@@ -1,0 +1,348 @@
+#!/usr/bin/env python3
+"""rank-postings helper. PyYAML required (pip install pyyaml); otherwise standard library.
+
+  rank_postings.py queue --vault V [--stale] [--keys a,b]
+      JSONL of postings still to rank: key, path, company, title, location, salary, auto
+      (script-read location, band and gates). Ranked = criteria_v set. --stale adds postings
+      ranked under an older criteria_v.
+  rank_postings.py apply --vault V --input judgments.jsonl [--dry-run]
+      Combines the agent's judgments with the deterministic gates and adjustments, then writes the
+      note frontmatter (moves it to postings/shortlist/ at shortlist_min) and the ledger line.
+
+Judgment line: {"key":"..", "dims":{"technical":0-100,"experience":..,"alignment":..,"culture":..},
+  "gates":["gate:.."], "reasons":["skills:missing:go"], "stretch":false, "technologies":[],
+  "certifications":[], "work_mode":"remote|hybrid|onsite" (optional), "country":"US" (optional),
+  "salary_bottom":int, "salary_top":int (optional, when the band is in the text not the note)}
+dims may be omitted when gates is non-empty. Exit 2 when any line is rejected; valid lines still apply."""
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1] / "ingest-postings" / "scripts"))
+try:
+    import yaml
+except ImportError:
+    sys.exit("rank-postings needs PyYAML: pip install pyyaml")
+import ledger  # noqa: E402
+
+DIMS = ("technical", "experience", "alignment", "culture")
+AGENT_CODE = re.compile(r"^((skills|exp|align|culture|track):[a-z0-9_:+.#-]+|gate:[a-z_]+)$")
+STATES = ("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH "
+          "OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC").split()
+STATE_RE = re.compile(r",\s*(" + "|".join(STATES) + r")\b")
+US_RE = re.compile(r"\b(united states|usa|u\.s\.|us)\b", re.I)
+NON_US_PHRASES = [
+    "canada", "india", "brazil", "mexico", "argentina", "colombia", "chile", "peru", "united kingdom", "uk", "england",
+    "scotland", "ireland", "poland", "bulgaria", "armenia", "germany", "france", "spain", "portugal", "italy",
+    "netherlands", "belgium", "sweden", "norway", "denmark", "finland", "switzerland", "austria", "romania", "ukraine",
+    "serbia", "croatia", "czech", "hungary", "greece", "turkey", "israel", "egypt", "nigeria", "kenya", "south africa",
+    "uae", "dubai", "singapore", "japan", "china", "korea", "taiwan", "philippines", "vietnam", "indonesia", "malaysia",
+    "thailand", "australia", "new zealand", "emea", "apac", "latam", "europe", "london", "dublin", "bangalore",
+    "bengaluru", "hyderabad", "pune", "mumbai", "delhi", "toronto", "vancouver", "montreal", "berlin", "paris",
+    "amsterdam", "warsaw", "sydney", "melbourne", "tokyo"]
+NON_US_RE = re.compile(r"\b(" + "|".join(re.escape(p) for p in NON_US_PHRASES) + r")\b", re.I)
+
+
+def deep_merge(a, b):
+    out = dict(a)
+    for k, v in (b or {}).items():
+        out[k] = deep_merge(a[k], v) if isinstance(v, dict) and isinstance(a.get(k), dict) else v
+    return out
+
+
+def load_yaml(path):
+    if not path.is_file():
+        sys.exit(f"missing file: {path}")
+    d = yaml.safe_load(path.read_text())
+    if not isinstance(d, dict):
+        sys.exit(f"{path} must be a YAML mapping")
+    return d
+
+
+def config(vault):
+    v = Path(vault)
+    crit = load_yaml(v / "profile" / "criteria.yaml")
+    searches = load_yaml(v / "profile" / "searches.yaml")
+    cfg = deep_merge(load_yaml(HERE.parent / "references" / "defaults.yaml"), crit.get("scoring_overrides") or {})
+    if abs(sum(cfg["weights"][d] for d in DIMS) - 1.0) > 1e-6:
+        sys.exit("scoring weights must sum to 1.0")
+    sal = crit.get("salary") or {}
+    for k in ("target_ask", "threshold"):
+        if not isinstance(sal.get(k), (int, float)):
+            sys.exit(f"profile/criteria.yaml needs salary.{k}")
+    if not isinstance(crit.get("criteria_v", crit.get("version")), int):
+        sys.exit("profile/criteria.yaml needs an integer criteria_v")
+    cfg["_v"] = crit.get("criteria_v", crit.get("version"))
+    cfg["_sal"] = sal
+    cfg["_searches"] = searches
+    return cfg
+
+
+def read_note(path):
+    t = path.read_text()
+    m = re.match(r"---\n(.*?)\n---\n", t, re.S)
+    if not m:
+        sys.exit(f"{path}: no frontmatter")
+    fm = {}
+    for line in m.group(1).splitlines():
+        k, _, val = line.partition(":")
+        val = val.strip()
+        try:
+            fm[k] = json.loads(val) if val[:1] in '"[' else val
+        except json.JSONDecodeError:
+            fm[k] = val
+    return t, m, fm
+
+
+def find_notes(vault):
+    out = {}
+    for sub in ("inbox", "shortlist"):
+        for p in sorted((Path(vault) / "postings" / sub).glob("*.md")):
+            key = re.search(r"^key:\s*(\S+)", p.read_text(), re.M)
+            if key:
+                out[key.group(1)] = p
+    return out
+
+
+def classify_location(loc):
+    """Return (country, mode, home) from a location string. country: US, other or unknown.
+    Several places separated by ';' or ' | ': the best US one wins."""
+    best = None
+    for seg in re.split(r"\s*(?:;|\|)\s*", loc or ""):
+        if not seg.strip():
+            continue
+        s = seg.lower()
+        mode = "remote" if "remote" in s else "hybrid" if "hybrid" in s else "onsite"
+        rest = NON_US_RE.sub("", US_RE.sub("", seg))
+        if mode == "onsite" and not re.search(r"[A-Za-z]", rest):
+            mode = "unknown"  # a bare country says nothing about on-site or remote
+        if STATE_RE.search(seg) or US_RE.search(seg):
+            country = "US"
+        elif NON_US_RE.search(seg):
+            country = "other"
+        else:
+            country = "unknown"
+        rank = ({"US": 0, "unknown": 1, "other": 2}[country], {"remote": 0, "unknown": 1, "hybrid": 2, "onsite": 3}[mode])
+        if best is None or rank < best[0]:
+            best = (rank, country, mode, seg)
+    if best is None:
+        return "unknown", "onsite", ""
+    return best[1], best[2], best[3]
+
+
+def parse_band(text):
+    """Dollar amounts in a posted salary string; 246.5K and 246,500 both read. Returns (bottom, top) or None."""
+    nums = []
+    for m in re.finditer(r"\$\s*([\d,]+(?:\.\d+)?)\s*([kK])?", text or ""):
+        v = float(m.group(1).replace(",", ""))
+        v = v * 1000 if m.group(2) or v < 1000 else v
+        if v >= 20000:
+            nums.append(v)
+    return (int(min(nums)), int(max(nums))) if nums else None
+
+
+def title_dropped(title, drops):
+    return any(re.search(r"(?<![A-Za-z0-9])" + re.escape(d) + r"(?![A-Za-z0-9])", title, re.I) for d in drops)
+
+
+def auto_read(fm, text, cfg):
+    s = cfg["_searches"]
+    drops = set()
+    for tr in (s.get("tracks") or {}).values():
+        drops.update(tr.get("titles_drop") or [])
+    gates = []
+    country, mode, seg = classify_location(fm.get("location", ""))
+    allowed = [c.upper() for c in (s.get("locations") or {}).get("countries", ["US"])]
+    if country == "other" and "US" in allowed and len(allowed) == 1:
+        gates.append("gate:non_us")
+    if title_dropped(fm.get("title", ""), drops):
+        gates.append("gate:title_dropped")
+    body = fm.get("title", "") + "\n" + text
+    for kw in (s.get("keywords") or {}).get("exclude") or []:
+        if re.search(r"(?<![A-Za-z0-9])" + re.escape(kw) + r"(?![A-Za-z0-9])", body, re.I):
+            gates.append("gate:keyword")
+            break
+    return {"country": country, "work_mode": mode, "place": seg, "band": parse_band(fm.get("salary", "")), "gates": gates}
+
+
+def adjustments(auto, j, cfg):
+    adj, codes = 0, []
+    country = j.get("country") or auto["country"]
+    mode = j.get("work_mode") or auto["work_mode"]
+    loc = cfg["location"]
+    if country == "unknown" or mode == "unknown":
+        codes.append("loc:unverified")  # work_mode or country in the line settles it
+    if mode not in ("remote", "unknown"):
+        home = [h.lower() for h in (cfg["_searches"].get("locations") or {}).get("onsite") or []]
+        place = (auto["place"] or "").lower()
+        if any(h in place for h in home):
+            key = "home_hybrid" if mode == "hybrid" else "home_onsite"
+        else:
+            key = "relocation"
+        adj += loc[key]
+        codes.append(f"loc:{key}")
+    band = auto["band"]
+    if j.get("salary_top"):
+        band = (j.get("salary_bottom") or j["salary_top"], j["salary_top"])
+    sal = cfg["_sal"]
+    if band:
+        if band[1] >= sal["target_ask"]:
+            adj += cfg["pay"]["bonus_at_target"]
+            codes.append("pay:above_target")
+        elif band[1] >= sal["threshold"]:
+            adj += cfg["pay"]["bonus_at_threshold"]
+            codes.append("pay:at_threshold")
+        else:
+            codes.append("pay:band_short")
+    return adj, codes
+
+
+def band_name(score, cfg):
+    for n in ("strong", "good", "moderate", "weak"):
+        if score >= cfg["bands"][n]:
+            return n
+    return "poor"
+
+
+def check_judgment(j):
+    if not isinstance(j, dict) or not j.get("key"):
+        return "missing key"
+    gates, reasons = j.get("gates") or [], j.get("reasons") or []
+    for c in gates + reasons:
+        if not isinstance(c, str) or not AGENT_CODE.match(c):
+            return f"bad reason code {c!r}"
+    if any(not c.startswith("gate:") for c in gates):
+        return "gates must start with gate:"
+    if any(c.startswith("gate:") for c in reasons):
+        return "gate codes belong in gates"
+    if not gates:
+        d = j.get("dims")
+        if not isinstance(d, dict) or any(not isinstance(d.get(k), (int, float)) or not 0 <= d[k] <= 100 for k in DIMS):
+            return "dims needs technical, experience, alignment, culture, each 0 to 100"
+    if j.get("stretch") is not None and not isinstance(j["stretch"], bool):
+        return "stretch must be true or false"
+    for k in ("technologies", "certifications"):
+        v = j.get(k, [])
+        if not isinstance(v, list) or any(not isinstance(x, str) for x in v):
+            return f"{k} must be a list of strings"
+    if j.get("work_mode") not in (None, "remote", "hybrid", "onsite"):
+        return "work_mode must be remote, hybrid or onsite"
+    return None
+
+
+def set_fm(block, updates):
+    lines = block.splitlines()
+    seen = set()
+    for i, line in enumerate(lines):
+        k = line.partition(":")[0]
+        if k in updates:
+            lines[i] = f"{k}: {updates[k]}".rstrip()
+            seen.add(k)
+    missing = set(updates) - seen
+    if missing:
+        sys.exit(f"note frontmatter lacks fields: {sorted(missing)}")
+    return "\n".join(lines)
+
+
+def cmd_queue(a):
+    cfg = config(a.vault)
+    keys = set(a.keys.split(",")) if a.keys else None
+    n = 0
+    for key, path in find_notes(a.vault).items():
+        text, m, fm = read_note(path)
+        cv = fm.get("criteria_v")
+        done = isinstance(cv, int) or str(cv).isdigit()
+        if keys is not None and key not in keys:
+            continue
+        if done and keys is None and not (a.stale and int(cv) < cfg["_v"]):
+            continue
+        auto = auto_read(fm, text[m.end():], cfg)
+        print(json.dumps({"key": key, "path": str(path.relative_to(a.vault)), "company": fm.get("company"),
+                          "title": fm.get("title"), "location": fm.get("location"), "salary": fm.get("salary"),
+                          "auto": auto}))
+        n += 1
+    print(f"queued {n}", file=sys.stderr)
+
+
+def cmd_apply(a):
+    cfg = config(a.vault)
+    notes = find_notes(a.vault)
+    rejects, done, seen = [], [], set()
+    for n, line in enumerate(Path(a.input).read_text().splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            j = json.loads(line)
+        except json.JSONDecodeError as e:
+            rejects.append(f"line {n}: invalid JSON: {e}")
+            continue
+        err = check_judgment(j)
+        if not err and j["key"] in seen:
+            err = "duplicate key in input"
+        if not err and j["key"] not in notes:
+            err = f"no inbox or shortlist note for key {j['key']}"
+        if err:
+            rejects.append(f"line {n}: {err}")
+            continue
+        seen.add(j["key"])
+        path = notes[j["key"]]
+        text, m, fm = read_note(path)
+        auto = auto_read(fm, text[m.end():], cfg)
+        gates = list(dict.fromkeys((j.get("gates") or []) + auto["gates"]))
+        adj, codes = adjustments(auto, j, cfg)
+        reasons = list(dict.fromkeys(gates + (j.get("reasons") or []) + codes))
+        if gates:
+            score, dest, status = None, "inbox", "new"
+        else:
+            raw = sum(cfg["weights"][d] * j["dims"][d] for d in DIMS)
+            score = max(0, min(100, round(raw + adj)))
+            short = score >= cfg["shortlist_min"]
+            dest, status = ("shortlist", "shortlisted") if short else ("inbox", "new")
+        if fm.get("status") in ("picked", "passed", "applied"):
+            status = fm["status"]  # the applicant's decision stays
+        upd = {"score": "" if score is None else score, "reasons": json.dumps(reasons), "stretch": str(bool(j.get("stretch"))).lower(),
+               "technologies": json.dumps(j.get("technologies") or []), "certifications": json.dumps(j.get("certifications") or []),
+               "criteria_v": cfg["_v"], "status": status}
+        done.append((j["key"], fm, score, gates, reasons, path, dest, m, text, upd))
+    if not a.dry_run:
+        for key, fm, score, gates, reasons, path, dest, m, text, upd in done:
+            new = "---\n" + set_fm(m.group(1), upd) + "\n---\n" + text[m.end():]
+            target = Path(a.vault) / "postings" / dest / path.name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(new)
+            if target != path:
+                path.unlink()
+            ledger.update_line(a.vault, key, {"score": score, "reasons": reasons, "criteria_v": cfg["_v"]})
+    counts = {}
+    for _, _, score, gates, *_ in done:
+        b = "gated" if gates else band_name(score, cfg)
+        counts[b] = counts.get(b, 0) + 1
+    print(("dry run: " if a.dry_run else "") + f"ranked {len(done)}, rejected {len(rejects)}; " +
+          ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
+    for key, fm, score, gates, reasons, path, dest, *_ in sorted(done, key=lambda r: -(r[2] if r[2] is not None else -1))[:15]:
+        print(f"  {score if score is not None else '--':>3}  {fm.get('company')} | {fm.get('title')}  [{', '.join(reasons)}]")
+    for r in rejects:
+        print("rejected " + r, file=sys.stderr)
+    sys.exit(2 if rejects else 0)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    q = sub.add_parser("queue")
+    q.add_argument("--vault", required=True)
+    q.add_argument("--stale", action="store_true")
+    q.add_argument("--keys")
+    p = sub.add_parser("apply")
+    p.add_argument("--vault", required=True)
+    p.add_argument("--input", required=True)
+    p.add_argument("--dry-run", action="store_true")
+    a = ap.parse_args()
+    (cmd_queue if a.cmd == "queue" else cmd_apply)(a)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,8 @@
+criteria_v: 1
+salary:
+  basis: base
+  target_ask: 200000
+  threshold: 170000
+  percent_of_range: 85
+  walk_away: 120000        # fictional
+scoring_overrides: {}

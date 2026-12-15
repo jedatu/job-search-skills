@@ -1,0 +1,21 @@
+# Scoring defaults for any applicant. profile/criteria.yaml scoring_overrides is merged over this
+# (nested keys merge; lists and scalars replace). Change a default here only for every applicant.
+weights:               # must sum to 1.0
+  technical: 0.30
+  experience: 0.25
+  alignment: 0.30
+  culture: 0.15
+bands:                 # lower bound of each band, for reading only
+  strong: 75
+  good: 60
+  moderate: 45
+  weak: 30
+shortlist_min: 60      # score at or above this moves the note to postings/shortlist/
+pay:                   # pay can only raise a score
+  bonus_at_target: 5   # band top reaches salary.target_ask
+  bonus_at_threshold: 3  # band top reaches salary.threshold
+location:              # points added after weighting; relocation lowers, never fails
+  remote: 0
+  home_hybrid: -3
+  home_onsite: -6
+  relocation: -15
