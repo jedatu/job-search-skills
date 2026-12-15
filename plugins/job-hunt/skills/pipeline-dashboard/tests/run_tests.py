@@ -74,7 +74,7 @@ class T(unittest.TestCase):
         a = self.vault / "applications" / "acme-robotics-staff-engineer" / "application.md"
         a.write_text(a.read_text().replace("applied: \n", "applied: 2026-12-16\n").replace("status: ready", "status: applied"))
         pn = self.vault / "applications" / "northwind-freight-staff-engineer" / "posting.md"
-        pn.write_text(pn.read_text().replace("title: Staff Engineer\n", "title: Staff Engineer\nfound: 2026-12-10\n", 1))
+        pn.write_text(pn.read_text().replace("title: Staff Engineer\n", "title: Staff Engineer\nfound: 2026-12-10\nurl: \"https://boards.example.com/northwind/1\"\n", 1))
         screen = self.vault / "applications" / "globex-labs-platform-lead" / "application.md"
         screen.write_text(screen.read_text().replace("status: applied", "status: screening").replace("next_step_date:", "next_step_date: 2026-12-15"))
         (self.vault / "postings" / "shortlist").mkdir(parents=True)
@@ -95,6 +95,8 @@ class T(unittest.TestCase):
         self.assertEqual(d["funnel"][2]["n"], sum(1 for x in d["applications"] if x["applied"]))
         ages = {t["folder"]: t["posting_age"] for t in d["todos"]}
         self.assertEqual(ages["northwind-freight-staff-engineer"], 6)  # found 2026-12-10, built 2026-12-16
+        urls = {t["folder"]: t["url"] for t in d["todos"]}
+        self.assertEqual(urls["northwind-freight-staff-engineer"], "https://boards.example.com/northwind/1")
         known = [t["posting_age"] for t in d["todos"] if t["posting_age"] is not None]
         self.assertEqual(known, sorted(known))  # youngest posting first
         self.assertIsNone(d["todos"][-1]["posting_age"]) if any(t["posting_age"] is None for t in d["todos"]) else None

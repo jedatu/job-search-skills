@@ -76,16 +76,17 @@ def load_applications(vault, today):
             sys.exit(f"{f}: no frontmatter")
         folder = f.parent
         status = fm_get(fm, "status") or "ready"
-        found = ""
+        found, url = "", ""
         if (folder / "posting.md").is_file():
             try:
-                found = fm_get(split_note((folder / "posting.md").read_text())[0], "found")
+                pfm = split_note((folder / "posting.md").read_text())[0]
+                found, url = fm_get(pfm, "found"), fm_get(pfm, "url")
             except ValueError:
                 pass
         apps.append({
             "folder": folder.name, "company": fm_get(fm, "company"), "role": fm_get(fm, "role"),
             "status": status, "status_date": fm_get(fm, "status_date"), "applied": fm_get(fm, "applied"),
-            "source": fm_get(fm, "source"), "found": found, "next_step": fm_get(fm, "next_step"), "next_step_date": fm_get(fm, "next_step_date"),
+            "source": fm_get(fm, "source"), "found": found, "url": url, "next_step": fm_get(fm, "next_step"), "next_step_date": fm_get(fm, "next_step_date"),
             "contacts": parse_list(fm_get(fm, "contacts")),
             "has_resume": (folder / "resume.md").is_file(), "has_letter": (folder / "cover-letter.md").is_file(),
             "has_prep": (folder / "company-cheat-sheet.md").is_file() and (folder / "talking-points.md").is_file(),
@@ -200,18 +201,18 @@ def build(vault, today):
     todos = []
     for a in ready:
         missing = [n for n, ok in (("resume", a["has_resume"]), ("cover letter", a["has_letter"])) if not ok]
-        todos.append({"kind": "send" if not missing else "packet", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a),
+        todos.append({"kind": "send" if not missing else "packet", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "url": a["url"],
                       "note": "packet ready, submit by hand" if not missing else "missing " + " and ".join(missing)})
     for a in apps:
         if a["status"] in ("screening", "interviewing") and not a["has_prep"]:
-            todos.append({"kind": "prep", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "note": "interview prep not built"})
+            todos.append({"kind": "prep", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "url": a["url"], "note": "interview prep not built"})
         if a["status"] in OPEN and a["status"] != "ready":
             nd = d(a["next_step_date"])
             if nd and nd <= today:
-                todos.append({"kind": "due", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a),
+                todos.append({"kind": "due", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "url": a["url"],
                               "note": f"next step due {a['next_step_date']}: {a['next_step']}"})
             elif not a["next_step"] and a["status"] in ("screening", "interviewing", "offer"):
-                todos.append({"kind": "nonext", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "note": "no next step recorded"})
+                todos.append({"kind": "nonext", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "url": a["url"], "note": "no next step recorded"})
 
     todos.sort(key=lambda t: (t["posting_age"] is None, t["posting_age"] or 0, t["company"]))
 
