@@ -73,6 +73,8 @@ class T(unittest.TestCase):
     def test_counts(self):
         a = self.vault / "applications" / "acme-robotics-staff-engineer" / "application.md"
         a.write_text(a.read_text().replace("applied: \n", "applied: 2026-12-16\n").replace("status: ready", "status: applied"))
+        pn = self.vault / "applications" / "northwind-freight-staff-engineer" / "posting.md"
+        pn.write_text(pn.read_text().replace("title: Staff Engineer\n", "title: Staff Engineer\nfound: 2026-12-10\n", 1))
         screen = self.vault / "applications" / "globex-labs-platform-lead" / "application.md"
         screen.write_text(screen.read_text().replace("status: applied", "status: screening").replace("next_step_date:", "next_step_date: 2026-12-15"))
         (self.vault / "postings" / "shortlist").mkdir(parents=True)
@@ -91,6 +93,8 @@ class T(unittest.TestCase):
         self.assertEqual(d["funnel"][0]["n"], 3)
         self.assertEqual(d["funnel"][1]["n"], 1)
         self.assertEqual(d["funnel"][2]["n"], sum(1 for x in d["applications"] if x["applied"]))
+        ages = {t["folder"]: t["posting_age"] for t in d["todos"]}
+        self.assertEqual(ages["northwind-freight-staff-engineer"], 6)  # found 2026-12-10, built 2026-12-16
         kinds = {t["kind"] for t in d["todos"]}
         self.assertIn("due", kinds)
         self.assertIn("prep", kinds)
