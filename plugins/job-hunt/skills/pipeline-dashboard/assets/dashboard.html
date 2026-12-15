@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job search dashboard</title>
+<meta name="claude:search" content="A personal job search dashboard. It shows today's applications against a daily target, a pipeline funnel, the list of applications with status and dates, to-dos, the skills and certifications postings ask for, and the health of each search run. It has buttons that copy a request to paste into a chat. Also called a pipeline tracker or application tracker.">
+<style>
+:root{--bg:#fff;--fg:#1c1b19;--mut:#6b6a66;--line:#e4e2dc;--card:#f7f6f2;--acc:#1f6f5c;--warn:#a14a00;--bad:#9b2c2c}
+@media(prefers-color-scheme:dark){:root{--bg:#1a1917;--fg:#ecebe6;--mut:#9a988f;--line:#34322e;--card:#232220;--acc:#5fc3a8;--warn:#e0a060;--bad:#e08080}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--fg);padding:16px;max-width:1100px;margin:auto}
+h1{font-size:20px;margin:0 0 2px}h2{font-size:16px;margin:28px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
+.mut{color:var(--mut);font-size:13px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.big{font-size:28px;font-weight:600;line-height:1.1}.warn{color:var(--warn)}.bad{color:var(--bad)}.ok{color:var(--acc)}
+.bar{height:16px;background:var(--line);border-radius:4px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--acc)}
+.frow{display:grid;grid-template-columns:150px 1fr 48px;gap:8px;align-items:center;margin:4px 0}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+td:nth-child(n+4):not(.mut){white-space:nowrap}.pill{white-space:nowrap}
+th{color:var(--mut);font-weight:500;font-size:12px}
+.tbl{overflow-x:auto}
+button,select,input{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:3px 8px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+.pill{display:inline-block;border:1px solid var(--line);border-radius:10px;padding:0 8px;font-size:12px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
+.toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:8px;display:none;max-width:90vw}
+</style>
+</head>
+<body>
+<h1>Job search dashboard</h1>
+<div class="mut" id="built"></div>
+
+<h2>Today against target</h2>
+<div class="grid" id="today"></div>
+
+<h2>Pipeline funnel</h2>
+<div id="funnel"></div>
+
+<h2>To-dos</h2>
+<div id="todos"></div>
+
+<h2>Applications</h2>
+<div class="tools"><select id="fstatus"></select><input id="fq" placeholder="Filter by company or role" size="28"></div>
+<div class="tbl"><table id="apps"><thead><tr><th>Company</th><th>Role</th><th>Status</th><th>Applied</th><th>Updated</th><th>Next step</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
+<div class="mut">The buttons copy a request. Paste it into the Project chat to start the work.</div>
+
+<h2>Requirements and gaps</h2>
+<div class="grid" id="req"></div>
+
+<h2>What rules postings out, and pick rate by score</h2>
+<div class="grid" id="rank"></div>
+
+<h2>Run health</h2>
+<div id="runs"></div>
+<div class="toast" id="toast"></div>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+function el(tag, attrs, ...kids){const e=document.createElement(tag);for(const k in (attrs||{})){if(k==='class')e.className=attrs[k];else if(k==='on')for(const ev in attrs.on)e.addEventListener(ev,attrs.on[ev]);else e.setAttribute(k,attrs[k]);}
+  for(const c of kids){if(c==null)continue;e.append(c.nodeType?c:document.createTextNode(String(c)));}return e;}
+function toast(t){const x=$('toast');x.textContent=t;x.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>x.style.display='none',2600);}
+async function copy(text){
+  try{await navigator.clipboard.writeText(text);toast('Copied. Paste it into the Project chat.');}
+  catch(e){const ta=el('textarea',{style:'position:fixed;opacity:0'});ta.value=text;document.body.append(ta);ta.select();
+    let ok=false;try{ok=document.execCommand('copy');}catch(_){}ta.remove();toast(ok?'Copied. Paste it into the Project chat.':'Copy failed. Request: '+text);}
+}
+function card(label,val,sub,cls){return el('div',{class:'card'},el('div',{class:'mut'},label),el('div',{class:'big '+(cls||'')},val),sub?el('div',{class:'mut'},sub):null);}
+
+$('built').textContent = 'Built ' + D.built + ' from ' + D.counts.applications + ' applications and ' + D.counts.ledger + ' postings seen.';
+
+const t = D.today;
+$('today').append(
+  card('Applications sent today', t.sent_today + ' of ' + t.target_min + ' to ' + t.target_max, null, t.sent_today >= t.target_min ? 'ok' : 'warn'),
+  card('Sent this week', t.sent_week, 'since ' + t.week_start),
+  card('Packets ready to send', t.packets_complete, t.ready > t.packets_complete ? (t.ready - t.packets_complete) + ' more ready but missing a resume or letter' : 'of ' + t.ready + ' ready', t.packets_complete >= t.target_min ? 'ok' : 'warn'));
+
+const fmax = Math.max(1, ...D.funnel.map(f => f.n));
+for (const f of D.funnel) $('funnel').append(el('div',{class:'frow'}, f.stage, el('div',{class:'bar'},el('i',{style:'width:'+Math.round(100*f.n/fmax)+'%'})), el('b',null,f.n)));
+
+const kinds = {send:'Send', packet:'Finish packet', prep:'Prep interview', due:'Due', nonext:'Set next step'};
+if (!D.todos.length) $('todos').append(el('div',{class:'mut'},'Nothing open.'));
+else { const tb=el('tbody'); for (const x of D.todos) tb.append(el('tr',null,el('td',null,el('span',{class:'pill'},kinds[x.kind]||x.kind)),el('td',null,x.company+' · '+x.role),el('td',{class:'mut'},x.note)));
+  $('todos').append(el('div',{class:'tbl'},el('table',null,tb))); }
+
+const st = $('fstatus'); st.append(el('option',{value:''},'All statuses'));
+for (const s of [...new Set(D.applications.map(a=>a.status))]) st.append(el('option',{value:s},s));
+function drawApps(){
+  const q=$('fq').value.toLowerCase(), s=st.value, tb=document.querySelector('#apps tbody'); tb.replaceChildren();
+  for (const a of D.applications){
+    if (s && a.status!==s) continue; if (q && !(a.company+' '+a.role).toLowerCase().includes(q)) continue;
+    const nxt=a.next_step?(a.next_step+(a.next_step_date?' ('+a.next_step_date+')':'')):'';
+    const research='Research a follow-up for the application in applications/'+a.folder+'.';
+    const prep='Prep me for an interview for the application in applications/'+a.folder+': run company-prep.';
+    tb.append(el('tr',null,el('td',null,a.company),el('td',null,a.role),el('td',null,el('span',{class:'pill'},a.status)),el('td',null,a.applied),el('td',null,a.status_date),el('td',{class:'mut'},nxt),
+      el('td',null,el('button',{on:{click:()=>copy(research)}},'Research follow-up'),' ',el('button',{on:{click:()=>copy(prep)}},'Prep interview'))));
+  }
+}
+$('fq').addEventListener('input',drawApps); st.addEventListener('change',drawApps); drawApps();
+
+function list(title,rows,fmt,empty){const c=el('div',{class:'card'},el('b',null,title));
+  if(!rows.length)c.append(el('div',{class:'mut'},empty)); for(const r of rows)c.append(el('div',null,...fmt(r))); return c;}
+const R=D.requirements;
+$('req').append(
+  list('Technologies asked for',R.technologies,r=>[r.name+' ',el('span',{class:'mut'},'×'+r.count+' '),el('span',{class:r.held?'ok':'warn'},r.held?'in profile':'not in profile')],'No technologies recorded on postings yet.'),
+  list('Certifications asked for',R.certifications,r=>[r.name+' ',el('span',{class:'mut'},'×'+r.count+' '),el('span',{class:r.held?'ok':'warn'},r.held?'in profile':'not in profile')],'No certifications recorded on postings yet.'),
+  list('Skills the ranking found missing',R.missing_from_reasons,r=>[r.name+' ',el('span',{class:'mut'},'×'+r.count)],'None.'));
+
+$('rank').append(
+  list('Top reason codes',D.reasons,r=>[r.code+' ',el('span',{class:'mut'},'×'+r.n)],'No reasons recorded.'),
+  list('Pick rate by score band',D.bands,b=>[b.band+': '+b.n+' postings, '+b.picked+' picked, '+b.passed+' passed, ',el('b',null,b.pick_rate==null?'no decisions':b.pick_rate+'% picked')],''));
+
+const H=D.run_health;
+if(!H.last_run) $('runs').append(el('div',{class:'mut'},'No runs recorded.'));
+else {
+  $('runs').append(el('div',{class:'mut'},'Latest run '+H.last_run.run_id+' at '+H.last_run.ts+', '+H.queries+' queries.'));
+  const tb=el('tbody'); for(const p of H.portals) tb.append(el('tr',null,el('td',null,p.portal),el('td',null,p.queries+' queries'),el('td',null,p.results+' results'),el('td',null,p.kept+' kept'),el('td',{class:'mut'},Object.entries(p.stops).map(([k,v])=>k+' ×'+v).join(', '))));
+  $('runs').append(el('div',{class:'tbl'},el('table',null,tb)));
+  if(H.problems.length){const c=el('div',{class:'card'},el('b',{class:'bad'},H.problems.length+' queries did not finish cleanly'));
+    for(const p of H.problems)c.append(el('div',null,p.portal+' · '+p.query+' · '+p.stop_reason)); $('runs').append(c);}
+}
+</script>
+</body>
+</html>

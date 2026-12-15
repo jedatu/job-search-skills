@@ -19,7 +19,8 @@ Run the daily job search against the vault at <vault path>.
 2. Hand the postings file to ingest-postings.
 3. Run rank-postings on everything the ingest wrote.
 4. Commit only postings/inbox, postings/shortlist, postings/ledger and postings/runs. Pull, then push.
-5. Report in this order: new postings found, how many gated and why, the shortlist
+5. Run pipeline-dashboard to rebuild and republish the dashboard.
+6. Report in this order: new postings found, how many gated and why, the shortlist
    (company, title, score, reasons, stretch) with Strong 75+ first, portals that failed.
 Never write to profile/. Never send or submit anything. Propose new ATS boards in the report;
 do not add them.
@@ -28,5 +29,5 @@ If a vault file, secret or host is missing, say exactly what and stop.
 
 ## Order and health
 
-Find, ingest, rank, then the dashboard once `pipeline-dashboard` exists. A run with zero new postings is
+Find, ingest, rank, then the dashboard. A run with zero new postings is
 reported as such, not as success: say which portals returned results.

@@ -51,7 +51,7 @@ README.md
 | `mail-check` | Turns job-hunt email into status changes, sent marks and ingested alerts; never sends |
 | `company-prep` | Builds the company cheat sheet and talking points |
 | `review-outcomes` | Reviews reason codes, picks and outcomes; proposes criteria changes for approval |
-| `pipeline-dashboard` | Rebuilds the dashboard |
+| `pipeline-dashboard` | Builds the dashboard page from the vault and republishes it as an artifact |
 
 ## Where applicant data comes from
 

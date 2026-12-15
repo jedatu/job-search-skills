@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Offline tests against examples/vault. Run: python3 -I tests/run_tests.py (from the skill folder)."""
+import json, shutil, subprocess, sys, tempfile, unittest
+from pathlib import Path
+
+SKILL = Path(__file__).resolve().parent.parent
+VAULT_SRC = SKILL.parents[3] / "examples" / "vault"
+sys.path.insert(0, str(SKILL.parent / "ingest-postings" / "scripts"))
+import ledger  # noqa: E402
+
+NOTE = """---
+key: {key}
+source: "greenhouse"
+url: "https://boards.example.com/x/{key}"
+company: "Initech Systems"
+title: "Staff Engineer"
+location: "Remote"
+salary: ""
+found: 2026-12-10
+status: shortlisted
+score: 82
+reasons: []
+stretch: false
+technologies: ["Python", "Rust", "Kubernetes"]
+certifications: ["CKA"]
+criteria_v: 1
+---
+Text.
+"""
+
+
+def line(key, score, decision, reasons):
+    return {"key": key, "url": f"https://boards.example.com/x/{key}", "company": "Initech Systems", "title": "Staff Engineer",
+            "source": "greenhouse", "found": "2026-12-10", "score": score, "reasons": reasons, "decision": decision,
+            "outcome": None, "criteria_v": 1}
+
+
+class T(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.vault = self.tmp / "vault"
+        shutil.copytree(VAULT_SRC, self.vault)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def build(self, today="2026-12-16"):
+        out = self.tmp / "out" / "d.html"
+        js = self.tmp / "d.json"
+        r = subprocess.run([sys.executable, str(SKILL / "scripts/pipeline_dashboard.py"), "build", "--vault", str(self.vault),
+                            "--out", str(out), "--json", str(js), "--today", today], capture_output=True, text=True)
+        return r, out, js
+
+    def test_sample_vault_unchanged(self):
+        r, out, js = self.build()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        d = json.loads(js.read_text())
+        self.assertEqual(d["counts"]["applications"], 4)
+        self.assertEqual(d["run_health"]["last_run"], None)
+        self.assertEqual(d["funnel"][0]["n"], 0)
+        html = out.read_text()
+        self.assertIn("<!DOCTYPE html>", html)
+        self.assertNotIn("__DATA__", html)
+
+    def test_missing_profile_fails(self):
+        shutil.rmtree(self.vault / "profile")
+        r, _, _ = self.build()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("missing vault folder", r.stderr)
+
+    def test_counts(self):
+        a = self.vault / "applications" / "acme-robotics-staff-engineer" / "application.md"
+        a.write_text(a.read_text().replace("applied: \n", "applied: 2026-12-16\n").replace("status: ready", "status: applied"))
+        screen = self.vault / "applications" / "globex-labs-platform-lead" / "application.md"
+        screen.write_text(screen.read_text().replace("status: applied", "status: screening").replace("next_step_date:", "next_step_date: 2026-12-15"))
+        (self.vault / "postings" / "shortlist").mkdir(parents=True)
+        (self.vault / "postings" / "shortlist" / "a.md").write_text(NOTE.format(key="k1"))
+        ledger.append_lines(self.vault, "2026-12", [line("k1", 82, "picked", ["skills:missing:rust", "skills:missing:go"]),
+                                                    line("k2", 62, "passed", ["loc:relocation"]), line("k3", 30, None, ["gate:non_us"])])
+        run = {"run_id": "r1", "ts": "2026-12-16T01:00:00+00:00", "portal": "greenhouse", "query": "board:x", "results": 5, "kept": 1,
+               "stop_reason": "blocked", "dropped": {}}
+        (self.vault / "postings" / "runs").mkdir(parents=True)
+        (self.vault / "postings" / "runs" / "2026-12.jsonl").write_text(json.dumps(run) + "\n")
+        r, out, js = self.build()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        d = json.loads(js.read_text())
+        self.assertEqual(d["today"]["sent_today"], 1)
+        self.assertEqual(d["today"]["sent_week"], 1)
+        self.assertEqual(d["funnel"][0]["n"], 3)
+        self.assertEqual(d["funnel"][1]["n"], 1)
+        self.assertEqual(d["funnel"][2]["n"], sum(1 for x in d["applications"] if x["applied"]))
+        kinds = {t["kind"] for t in d["todos"]}
+        self.assertIn("due", kinds)
+        self.assertIn("prep", kinds)
+        skills = {x["name"]: x["count"] for x in d["requirements"]["missing_from_reasons"]}
+        self.assertEqual(skills, {"rust": 1, "go": 1})
+        self.assertEqual({x["name"] for x in d["requirements"]["certifications"]}, {"CKA"})
+        band = {b["band"]: b for b in d["bands"]}
+        self.assertEqual(band["75-100"]["picked"], 1)
+        self.assertEqual(band["60-74"]["pick_rate"], 0)
+        self.assertEqual(d["run_health"]["problems"][0]["stop_reason"], "blocked")
+
+    def test_data_is_escaped(self):
+        a = self.vault / "applications" / "acme-robotics-staff-engineer" / "application.md"
+        a.write_text(a.read_text().replace("role: Staff Engineer", 'role: "</script><b>x"'))
+        r, out, _ = self.build()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(out.read_text().count("</script>"), 2)  # data block and code block only
+
+    def test_no_writes_to_vault(self):
+        before = sorted(str(p.relative_to(self.vault)) for p in self.vault.rglob("*"))
+        self.build()
+        self.assertEqual(before, sorted(str(p.relative_to(self.vault)) for p in self.vault.rglob("*")))
+
+
+if __name__ == "__main__":
+    unittest.main()
