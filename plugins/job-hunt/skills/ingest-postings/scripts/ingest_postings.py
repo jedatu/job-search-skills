@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""ingest-postings: the only writer of postings. Standard library only.
+
+  ingest_postings.py --vault V --input postings.jsonl [--today YYYY-MM-DD] [--dry-run] [--rejects FILE]
+
+For each line: validate against references/posting.schema.json, build the key, skip anything already
+in the ledger or earlier in this batch, write postings/inbox/<note>.md and one ledger line.
+Notes are written first, ledger lines last, so a failed run never records a posting it has no note for.
+Exit 0 all valid; 2 some lines invalid (valid ones still ingested); 1 hard failure."""
+import argparse
+import datetime as dt
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ledger  # noqa: E402
+
+SCHEMA = json.loads((Path(__file__).resolve().parent.parent / "references" / "posting.schema.json").read_text())
+TYPES = {"string": str, "number": (int, float), "array": list}
+
+
+def validate(obj, schema=SCHEMA):
+    """Checks the schema subset it uses: required, type, minLength, pattern, array items."""
+    errs = []
+    if not isinstance(obj, dict):
+        return ["line is not a JSON object"]
+    failed = set()
+    for f in schema["required"]:
+        v = obj.get(f)
+        if not isinstance(v, str) or not v.strip():
+            errs.append(f"missing or empty {f}")
+            failed.add(f)
+    for f, spec in schema["properties"].items():
+        if f in failed or f not in obj or obj[f] is None:
+            continue
+        v = obj[f]
+        t = spec["type"] if isinstance(spec["type"], list) else [spec["type"]]
+        if isinstance(v, bool) or not any(isinstance(v, TYPES[x]) for x in t):
+            errs.append(f"{f} must be {'/'.join(t)}")
+            continue
+        if "pattern" in spec and isinstance(v, str) and not re.match(spec["pattern"], v.strip()):
+            errs.append(f"{f} does not match {spec['pattern']}")
+        if spec.get("items") and isinstance(v, list) and not all(isinstance(i, str) for i in v):
+            errs.append(f"{f} items must be strings")
+    return errs
+
+
+def slug(s, n):
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:n].strip("-")
+
+
+def q(s):
+    return json.dumps(s, ensure_ascii=False)  # JSON strings are valid YAML
+
+
+def note_text(p, key, found):
+    ql = lambda xs: "[" + ", ".join(q(x) for x in xs) + "]"
+    head = [
+        "---",
+        f"key: {key}",
+        f"source: {q(p['source'].strip())}",
+        f"url: {q(p['url'].strip())}",
+        f"company: {q(p['company'].strip())}",
+        f"title: {q(p['title'].strip())}",
+        f"location: {q((p.get('location') or '').strip())}",
+        f'salary: {q((p.get("salary") or "").strip())}',
+        f"found: {found}",
+        "status: new",
+        "score:",
+        "reasons: []",
+        "stretch: false",
+        f"technologies: {ql(p.get('technologies') or [])}",
+        f"certifications: {ql(p.get('certifications') or [])}",
+        "criteria_v:",
+        "---",
+    ]
+    return "\n".join(head) + "\n" + p["text"].strip() + "\n"
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--vault", required=True)
+    ap.add_argument("--input", required=True)
+    ap.add_argument("--today", default=dt.date.today().isoformat())
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--rejects")
+    a = ap.parse_args()
+    vault, inp = Path(a.vault), Path(a.input)
+    if not (vault / "profile").is_dir():
+        sys.exit(f"not a vault (no profile/): {vault}")
+    if not inp.is_file():
+        sys.exit(f"input file missing: {inp}")
+    try:
+        dt.date.fromisoformat(a.today)
+    except ValueError:
+        sys.exit(f"--today must be YYYY-MM-DD: {a.today}")
+
+    seen_keys, seen_urls = set(), set()
+    for _, _, d in ledger.read_ledger(vault):
+        seen_keys.add(d.get("key"))
+        if d.get("url"):
+            seen_urls.add(ledger.normalize_url(d["url"]))
+
+    inbox = vault / "postings" / "inbox"
+    new, dups, bad, notes = [], 0, [], []
+    for n, line in enumerate(inp.read_text().splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            p = json.loads(line)
+        except json.JSONDecodeError as e:
+            bad.append({"line": n, "errors": [f"not JSON: {e}"]})
+            continue
+        errs = validate(p)
+        if errs:
+            bad.append({"line": n, "errors": errs, "url": p.get("url") if isinstance(p, dict) else None})
+            continue
+        key = ledger.make_key(p["company"], p["title"], p["url"])
+        nurl = ledger.normalize_url(p["url"])
+        if key in seen_keys or nurl in seen_urls:
+            dups += 1
+            continue
+        seen_keys.add(key)
+        seen_urls.add(nurl)
+        name = f"{a.today}-{slug(p['company'], 30)}-{slug(p['title'], 40)}-{key[:8]}.md"
+        notes.append((inbox / name, note_text(p, key, a.today)))
+        new.append({"key": key, "url": p["url"].strip(), "company": p["company"].strip(),
+                    "title": p["title"].strip(), "source": p["source"].strip(), "found": a.today,
+                    "score": None, "reasons": [], "decision": None, "outcome": None, "criteria_v": None})
+
+    if not a.dry_run:
+        inbox.mkdir(parents=True, exist_ok=True)
+        for path, text in notes:
+            if path.exists():
+                sys.exit(f"inbox note already exists, refusing to overwrite: {path}")
+        for path, text in notes:
+            path.write_text(text)
+        if new:
+            ledger.append_lines(vault, a.today[:7], new)
+    if bad and a.rejects:
+        Path(a.rejects).write_text("".join(json.dumps(b) + "\n" for b in bad))
+    tag = " (dry run, nothing written)" if a.dry_run else ""
+    print(f"ingest-postings{tag}: new {len(new)}, duplicate {dups}, invalid {len(bad)}")
+    for b in bad:
+        print(f"  invalid line {b['line']}: {'; '.join(b['errors'])}", file=sys.stderr)
+    sys.exit(2 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()

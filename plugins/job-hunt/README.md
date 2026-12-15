@@ -11,6 +11,7 @@ Install: `/plugin install job-hunt --marketplace jedatu/job-search-skills`
 | Skill | Status |
 |---|---|
 | `find-postings` | Built (0.1.0) |
+| `ingest-postings` | Built (0.2.0). Standard library only |
 
 The rest are listed in the repo's `AGENTS.md` and are built in PRD order.
 
