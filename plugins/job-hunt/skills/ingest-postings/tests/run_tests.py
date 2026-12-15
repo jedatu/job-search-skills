@@ -91,6 +91,28 @@ class T(unittest.TestCase):
         self.assertEqual(r.returncode, 2)
         self.assertIn("missing or empty url", r.stderr)
 
+    def test_refresh_text_replaces_note_body_only(self):
+        self.ingest([P(text="Summary only.")])
+        note = next((self.vault / "postings/inbox").glob("*.md"))
+        before = note.read_text().split("---\n", 2)[1]
+        ledger_before = self.ledger_rows()
+        r = self.ingest([P(text="Real posting text.\nMust know Go.", location="Remote, US")], "--refresh-text")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("new 0, duplicate 1", r.stdout)
+        self.assertIn("text refreshed 1", r.stdout)
+        txt = note.read_text()
+        self.assertIn("Must know Go.", txt)
+        self.assertNotIn("Summary only.", txt)
+        self.assertIn('location: "Remote, US"', txt)
+        self.assertEqual(self.ledger_rows(), ledger_before)
+        self.assertEqual(self.ingest([P(text="Real posting text.\nMust know Go.", location="Remote, US")], "--refresh-text").stdout.count("text refreshed 0"), 1)
+
+    def test_duplicate_without_flag_leaves_note_alone(self):
+        self.ingest([P(text="Summary only.")])
+        self.ingest([P(text="Other text.")])
+        note = next((self.vault / "postings/inbox").glob("*.md"))
+        self.assertIn("Summary only.", note.read_text())
+
     def test_dry_run_writes_nothing(self):
         r = self.ingest([P()], "--dry-run")
         self.assertIn("new 1", r.stdout)

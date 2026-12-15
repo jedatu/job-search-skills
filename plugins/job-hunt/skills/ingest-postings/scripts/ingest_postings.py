@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """ingest-postings: the only writer of postings. Standard library only.
 
-  ingest_postings.py --vault V --input postings.jsonl [--today YYYY-MM-DD] [--dry-run] [--rejects FILE]
+  ingest_postings.py --vault V --input postings.jsonl [--today YYYY-MM-DD] [--dry-run] [--rejects FILE] [--refresh-text]
 
 For each line: validate against references/posting.schema.json, build the key, skip anything already
 in the ledger or earlier in this batch, write postings/inbox/<note>.md and one ledger line.
 Notes are written first, ledger lines last, so a failed run never records a posting it has no note for.
+--refresh-text: a line that is already in the ledger replaces the body of its existing note (inbox or
+shortlist) with the new text, and fills a blank location or salary. Frontmatter, ledger and decisions are
+untouched. Use it when a posting was first saved from a summary and its real page has since been read, then
+re-rank the printed keys. Without the flag duplicates write nothing.
 Exit 0 all valid; 2 some lines invalid (valid ones still ingested); 1 hard failure."""
 import argparse
 import datetime as dt
@@ -81,6 +85,32 @@ def note_text(p, key, found):
     return "\n".join(head) + "\n" + p["text"].strip() + "\n"
 
 
+def find_note(vault, key):
+    for folder in ("inbox", "shortlist"):
+        for path in (vault / "postings" / folder).glob(f"*-{key[:8]}.md"):
+            if re.search(rf"^key: {key}$", path.read_text(), re.M):
+                return path
+    return None
+
+
+def refresh_note(path, p):
+    """Swap the body for p['text']; fill blank location or salary. Returns True when the file changed."""
+    old = path.read_text()
+    m = re.match(r"(---\n.*?\n---\n)", old, re.S)
+    if not m:
+        sys.exit(f"note has no frontmatter, refusing to refresh: {path}")
+    head = m.group(1)
+    for f in ("location", "salary"):
+        v = (p.get(f) or "").strip()
+        if v:
+            head = re.sub(rf'^{f}: ""$', f"{f}: {q(v)}", head, count=1, flags=re.M)
+    new = head + p["text"].strip() + "\n"
+    if new == old:
+        return False
+    path.write_text(new)
+    return True
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--vault", required=True)
@@ -88,6 +118,7 @@ def main():
     ap.add_argument("--today", default=dt.date.today().isoformat())
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--rejects")
+    ap.add_argument("--refresh-text", action="store_true")
     a = ap.parse_args()
     vault, inp = Path(a.vault), Path(a.input)
     if not (vault / "profile").is_dir():
@@ -105,8 +136,13 @@ def main():
         if d.get("url"):
             seen_urls.add(ledger.normalize_url(d["url"]))
 
+    seen_by_url = {}
+    for _, _, d in ledger.read_ledger(vault):
+        if d.get("url"):
+            seen_by_url[ledger.normalize_url(d["url"])] = d["key"]
     inbox = vault / "postings" / "inbox"
     new, dups, bad, notes = [], 0, [], []
+    refresh = []
     for n, line in enumerate(inp.read_text().splitlines(), 1):
         if not line.strip():
             continue
@@ -124,6 +160,8 @@ def main():
         nurl = ledger.normalize_url(url) if url else None
         if key in seen_keys or (nurl and nurl in seen_urls):
             dups += 1
+            if a.refresh_text:
+                refresh.append((key if key in seen_keys else seen_by_url.get(nurl, key), p))
             continue
         seen_keys.add(key)
         if nurl:
@@ -143,10 +181,25 @@ def main():
             path.write_text(text)
         if new:
             ledger.append_lines(vault, a.today[:7], new)
+    refreshed, missing = [], []
+    for key, p in refresh:
+        path = find_note(vault, key)
+        if path is None:
+            missing.append(key)
+        elif a.dry_run:
+            refreshed.append(key)
+        elif refresh_note(path, p):
+            refreshed.append(key)
     if bad and a.rejects:
         Path(a.rejects).write_text("".join(json.dumps(b) + "\n" for b in bad))
     tag = " (dry run, nothing written)" if a.dry_run else ""
     print(f"ingest-postings{tag}: new {len(new)}, duplicate {dups}, invalid {len(bad)}")
+    if a.refresh_text:
+        print(f"  text refreshed {len(refreshed)}, no note found {len(missing)}")
+        for k in refreshed:
+            print(f"  refreshed {k}")
+        for k in missing:
+            print(f"  no note for {k}", file=sys.stderr)
     for b in bad:
         print(f"  invalid line {b['line']}: {'; '.join(b['errors'])}", file=sys.stderr)
     sys.exit(2 if bad else 0)
