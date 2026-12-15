@@ -242,6 +242,8 @@ def check_judgment(j):
         d = j.get("dims")
         if not isinstance(d, dict) or any(not isinstance(d.get(k), (int, float)) or not 0 <= d[k] <= 100 for k in DIMS):
             return "dims needs technical, experience, alignment, culture, each 0 to 100"
+        if not reasons:
+            return "reasons needs at least one code for an ungated posting, such as skills:strong, skills:missing:<tech>, align:track or align:domain"
     if j.get("stretch") is not None and not isinstance(j["stretch"], bool):
         return "stretch must be true or false"
     for k in ("technologies", "certifications"):

@@ -26,6 +26,7 @@ Scores postings that `ingest-postings` wrote. Judgment (the four dimensions) com
      - `culture`: from the posting text only. 50 when it says nothing. Do not browse the web to rank.
    - `stretch: true` when the level or a requirement is above the record but the posting is worth a try.
    - `technologies` and `certifications`: what the posting requires, as named in it.
+   - `reasons`: at least one agent code for every ungated posting, such as `skills:strong`, `skills:missing:<tech>`, `align:track`, `align:domain`, `exp:level`. The script rejects an ungated line with none, because the dashboard shows these as the posting's Why. Fill `technologies` too.
    - Pay is not a dimension. Never put pay or relocation in `reasons`; the script does.
 4. `python3 scripts/rank_postings.py apply --vault <vault> --input <work>/judgments.jsonl --dry-run`, read the counts, then the same without `--dry-run`. Exit 2 means some lines were rejected; fix them and apply again. Valid lines are already written.
 5. The script writes, per posting: `score`, `reasons`, `stretch`, `technologies`, `certifications`, `criteria_v` and `status` in the note, and the same score, reasons and `criteria_v` on the ledger line through `ledger.py`. A score at or above `shortlist_min` (default 60) moves the note from `postings/inbox/` to `postings/shortlist/` with `status: shortlisted`. Gated postings stay in the inbox with no score.
