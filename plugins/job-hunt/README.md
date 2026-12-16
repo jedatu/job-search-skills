@@ -13,7 +13,7 @@ Install: `/plugin install job-hunt --marketplace jedatu/job-search-skills`
 | `find-postings` | Built (0.1.0) |
 | `ingest-postings` | Built (0.2.0; 0.9.1 lets a pasted posting omit its URL; 0.16.0 adds `--refresh-text` and the read-the-page rule for leads). Standard library only |
 | `rank-postings` | Built (0.3.1; 0.20.0 requires a reason on every ungated judgment; 0.21.0 adds the ranking rubric, Excluded postings, the one-line summary and the preferred-relocation discount). Needs PyYAML |
-| `keri-leads` | Built (0.21.0). Standard library only. Runs on the applicant's Mac because it reads an Apple Note. Reuses `ingest-postings` helpers |
+| `note-leads` | Built (0.21.0, renamed from a person-named skill in 0.22.0). Standard library only. Runs on the applicant's Mac because it reads an Apple Note. Reuses `ingest-postings` helpers |
 | `mail-check` | Built (0.4.0). Standard library only. Needs the Gmail connector |
 | `check-resume` | Built (0.5.0). Standard library only |
 | `tailor-resume` | Built (0.5.0). Standard library only. Calls `check-resume` |
@@ -27,7 +27,7 @@ Install: `/plugin install job-hunt --marketplace jedatu/job-search-skills`
 | `company-prep` | Built (0.11.0). Standard library only. Reuses `cover-letter` and `check-resume` helpers. Needs web search; never opens LinkedIn, Indeed or Workday |
 | `setup-profile` | Built (0.14.0). Needs PyYAML. Calls `check-resume`. Scaffolds the vault, validates `profile/` |
 
-`routines/daily-search.md` holds the prompt for the daily scheduled task. `routines/mail-check.md` holds the prompt for the twice-daily mail check. `routines/keri-leads.md` holds the prompt for the 30-minute Mac loop.
+`routines/daily-search.md` holds the prompt for the daily scheduled task. `routines/mail-check.md` holds the prompt for the twice-daily mail check. `routines/note-leads.md` holds the prompt for the 30-minute Mac loop.
 
 The rest are listed in the repo's `AGENTS.md` and are built in PRD order.
 

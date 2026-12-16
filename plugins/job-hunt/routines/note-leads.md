@@ -1,4 +1,4 @@
-# Keri leads loop
+# Note leads loop
 
 Prompt for a Claude Code session on the applicant's Mac. It cannot be a cloud task because Apple Notes is
 only reachable on the Mac. Starting a recurring loop needs the applicant's approval; this file only defines
@@ -13,7 +13,7 @@ what it runs. Stop any older loop first, and run only one.
 ## Prompt
 
 ```
-/loop 30m Process any new links under NEW in the Apple Note "Keri Job Leads" with the keri-leads skill, against the vault at <vault path>. If NEW has nothing new, change nothing and report in one line.
+/loop 30m Process any new links under NEW in the shared leads Apple Note with the note-leads skill, against the vault at <vault path>. If NEW has nothing new, change nothing and report in one line.
 ```
 
 ## Health

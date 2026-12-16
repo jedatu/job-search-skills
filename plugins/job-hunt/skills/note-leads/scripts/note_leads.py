@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""keri-leads helper. Standard library only. Reads the shared Apple Note's NEW section, checks each link
+"""note-leads helper. Standard library only. Reads the shared Apple Note's NEW section, checks each link
 against the vault ledger and clears links once their postings are ingested. macOS only for the real note
 (it calls osascript); --html FILE reads a saved copy of the note body instead, for tests and dry runs.
 
-  keri_leads.py check --vault V [--note NAME | --html FILE]
+  note_leads.py check --vault V [--note NAME | --html FILE]
       One JSON line per link under NEW: url, normalized, status (new or seen), and for a seen link its
       key, company, title and decision. Summary on stderr. Exit 0 whether or not there are links.
-  keri_leads.py seen --vault V --company C [--title T]
+  note_leads.py seen --vault V --company C [--title T]
       Ledger lines for a company, to catch the same job posted under another URL.
-  keri_leads.py clear --vault V --frag a,b [--note NAME | --html FILE --out FILE] [--backup-dir D]
+  note_leads.py clear --vault V --frag a,b [--note NAME | --html FILE --out FILE] [--backup-dir D]
       Removes the NEW entries that contain each fragment. Each fragment must match exactly one entry
       and its link must be in the ledger. Saves the note body to the backup folder first, and refuses to
       write if the note changed since it was read. The note is read and written; PROCESSED is never touched.
-  keri_leads.py reconcile --vault V [--note NAME | --html FILE]
+  note_leads.py reconcile --vault V [--note NAME | --html FILE]
       Read only. Lists rows of the old PROCESSED table whose link is not in the ledger.
 """
 import argparse
@@ -27,10 +27,22 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ingest-postings" / "scripts"))
 import ledger  # noqa: E402
 
-NOTE = "Keri Job Leads"
 MARK = "<div>PROCESSED</div>"
 URL_RE = re.compile(r"https?://[^\s<>\"']+")
 ENTRY = re.compile(r"<div>(?:(?!</div>).)*</div>\n(?:<div><br></div>\n)?", re.S)
+
+
+def note_name(a):
+    """The note to read: --note, else `note:` in <vault>/profile/note-leads.yaml. Never a default in this repo."""
+    if a.note:
+        return a.note
+    f = Path(a.vault) / "profile" / "note-leads.yaml"
+    if not f.is_file():
+        sys.exit(f"missing {f}: it holds one line, note: <name of the shared Apple Note>")
+    m = re.search(r"^note:\s*(.+?)\s*$", f.read_text(), re.M)
+    if not m or not m.group(1).strip("\"' "):
+        sys.exit(f"{f} has no note: line")
+    return m.group(1).strip("\"'")
 
 
 def read_note(a):
@@ -38,10 +50,11 @@ def read_note(a):
         return Path(a.html).read_text()
     if sys.platform != "darwin":
         sys.exit("reading the Apple Note needs macOS (osascript). Run this on the Mac, or pass --html FILE.")
-    r = subprocess.run(["osascript", "-e", f'tell application "Notes" to get body of note "{a.note}"'],
+    name = note_name(a)
+    r = subprocess.run(["osascript", "-e", f'tell application "Notes" to get body of note "{name}"'],
                        capture_output=True, text=True)
     if r.returncode:
-        sys.exit(f"cannot read the note {a.note!r}: {r.stderr.strip()}")
+        sys.exit(f"cannot read the note {name!r}: {r.stderr.strip()}")
     return r.stdout
 
 
@@ -52,7 +65,7 @@ def write_note(a, body):
     tmp = Path(a.backup_dir).expanduser() / "write.html"
     tmp.write_text(body)
     r = subprocess.run(["osascript", "-e", f'set h to read (POSIX file "{tmp}") as «class utf8»',
-                        "-e", f'tell application "Notes" to set body of note "{a.note}" to h'], capture_output=True, text=True)
+                        "-e", f'tell application "Notes" to set body of note "{note_name(a)}" to h'], capture_output=True, text=True)
     if r.returncode:
         sys.exit(f"cannot write the note: {r.stderr.strip()}")
 
@@ -75,10 +88,10 @@ def links(pre):
 
 
 def ledger_by_url(vault):
-    if not ledger.ledger_dir(vault).is_dir():
-        sys.exit(f"missing vault ledger folder: {ledger.ledger_dir(vault)}")
-    m = {}
-    for _, _, d in ledger.read_ledger(vault):
+    if not (Path(vault) / "profile").is_dir():
+        sys.exit(f"not a vault (no profile/): {vault}")
+    m = {}  # a vault with no postings yet has no ledger folder: nothing is seen
+    for _, _, d in (ledger.read_ledger(vault) if ledger.ledger_dir(vault).is_dir() else []):
         if d.get("url"):
             m.setdefault(ledger.normalize_url(d["url"]), d)
     return m
@@ -153,7 +166,7 @@ def main():
         s = sub.add_parser(name)
         s.add_argument("--vault", required=True)
         if name != "seen":
-            s.add_argument("--note", default=NOTE)
+            s.add_argument("--note", help="note name; default is note: in profile/note-leads.yaml")
             s.add_argument("--html")
         if name == "seen":
             s.add_argument("--company", required=True)
@@ -161,7 +174,7 @@ def main():
         if name == "clear":
             s.add_argument("--frag", required=True)
             s.add_argument("--out")
-            s.add_argument("--backup-dir", default="~/.job-hunt/keri-backups")
+            s.add_argument("--backup-dir", default="~/.job-hunt/note-backups")
     a = ap.parse_args()
     if a.cmd == "clear" and a.html and not a.out:
         sys.exit("--html needs --out for clear")
