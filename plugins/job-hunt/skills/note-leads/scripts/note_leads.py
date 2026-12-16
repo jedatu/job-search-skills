@@ -88,10 +88,10 @@ def links(pre):
 
 
 def ledger_by_url(vault):
-    if not ledger.ledger_dir(vault).is_dir():
-        sys.exit(f"missing vault ledger folder: {ledger.ledger_dir(vault)}")
-    m = {}
-    for _, _, d in ledger.read_ledger(vault):
+    if not (Path(vault) / "profile").is_dir():
+        sys.exit(f"not a vault (no profile/): {vault}")
+    m = {}  # a vault with no postings yet has no ledger folder: nothing is seen
+    for _, _, d in (ledger.read_ledger(vault) if ledger.ledger_dir(vault).is_dir() else []):
         if d.get("url"):
             m.setdefault(ledger.normalize_url(d["url"]), d)
     return m
