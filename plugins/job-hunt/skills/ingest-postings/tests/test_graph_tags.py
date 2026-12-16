@@ -16,8 +16,7 @@ class T(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.vault = self.tmp / "vault"
         shutil.copytree(VAULT_SRC, self.vault)
-        (self.vault / "profile" / "companies.yaml").write_text(
-            "companies:\n  Acme Robotics: {type: tech, vertical: Industrial Automation, reason: x, date: 2026-12-16}\n")
+        (self.vault / "profile" / "verticals.yaml").write_text("verticals:\n  Acme Robotics: Industrial Automation\n")
 
     def tearDown(self):
         shutil.rmtree(self.tmp)
@@ -37,6 +36,9 @@ class T(unittest.TestCase):
                                 "skill/csharp", "skill/nodejs", "skill/python"])
         self.assertEqual(g.retag(out, v), out)
         self.assertTrue(out.endswith("---\nBody\n"))
+
+    def test_load_verticals_normalizes_names(self):
+        self.assertEqual(g.load_verticals(self.vault), {"acme robotics": "industrial-automation"})
 
     def test_application_uses_posting_technologies(self):
         app = '---\ncompany: "Acme Robotics"\nstatus: ready\n---\n- 2026-12-16 ready\n'
