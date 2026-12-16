@@ -61,7 +61,7 @@ class T(unittest.TestCase):
         html = out.read_text()
         self.assertIn("<!DOCTYPE html>", html)
         self.assertNotIn("__DATA__", html)
-        for tab in ("today", "leads", "excluded", "applications", "insights"):
+        for tab in ("today", "leads", "filtered", "applications", "insights"):
             self.assertIn(f'id="panel-{tab}"', html)
 
     def test_missing_profile_fails(self):
@@ -122,18 +122,22 @@ class T(unittest.TestCase):
         d = json.loads(js.read_text())
         self.assertEqual([(l["key"], l["score"]) for l in d["leads"]], [("k2", 88), ("k1", 70)])
 
-    def test_excluded_tab_and_summary(self):
+    def test_filtered_tab_and_summary(self):
         (self.vault / "postings" / "inbox").mkdir(parents=True)
         (self.vault / "postings" / "shortlist").mkdir(parents=True)
         ex = NOTE.format(key="e1").replace("status: shortlisted", "status: new").replace("score: 82", "score: 77").replace(
             "reasons: []", 'reasons: ["excl:pay"]').replace("criteria_v: 1", 'criteria_v: 1\nsummary: "Remote US. FIT: a. GAP: pay."')
         (self.vault / "postings" / "inbox" / "e1.md").write_text(ex)
         (self.vault / "postings" / "shortlist" / "k1.md").write_text(NOTE.format(key="k1").replace("criteria_v: 1", 'criteria_v: 1\nsummary: "Remote US. FIT: b."'))
-        ledger.append_lines(self.vault, "2026-12", [line("e1", 77, None, ["excl:pay"]), line("k1", 82, None, [])])
+        g = NOTE.format(key="g1").replace("status: shortlisted", "status: new").replace("score: 82", "score:").replace("reasons: []", 'reasons: ["gate:non_us"]')
+        (self.vault / "postings" / "inbox" / "g1.md").write_text(g)
+        ledger.append_lines(self.vault, "2026-12", [line("e1", 77, None, ["excl:pay"]), line("k1", 82, None, []), line("g1", None, None, ["gate:non_us"]), line("p1", 55, "passed", ["loc:relocation"])])
         r, out, js = self.build()
         self.assertEqual(r.returncode, 0, r.stderr)
         d = json.loads(js.read_text())
-        self.assertEqual([(x["key"], x["score"], x["summary"]) for x in d["excluded"]], [("e1", 77, "Remote US. FIT: a. GAP: pay.")])
+        self.assertEqual([(x["key"], x["stage"], x["score"]) for x in d["filtered"]], [("e1", "Ruled out", 77), ("p1", "Passed", 55), ("g1", "Gated", None)])
+        self.assertEqual(d["filtered"][0]["summary"], "Remote US. FIT: a. GAP: pay.")
+        self.assertEqual(d["counts"]["filtered_stages"], {"Ruled out": 1, "Passed": 1, "Gated": 1})
         self.assertEqual([(x["key"], x["summary"]) for x in d["leads"]], [("k1", "Remote US. FIT: b.")])
 
     def test_weeks_run_sunday_to_saturday(self):

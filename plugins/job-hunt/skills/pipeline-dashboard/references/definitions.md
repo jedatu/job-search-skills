@@ -21,7 +21,7 @@ All counts come from the vault. Nothing is stored between builds.
 | Pick rate by band | Picked divided by picked plus passed among scored postings in the band. Postings with no decision are left out of the rate |
 | Run health | The latest `run_id` in `postings/runs/`. A query whose stop reason is not `no_more_pages`, `max_pages`, `complete` or `done` is listed as not finished cleanly |
 | Leads to pick | Notes in `postings/shortlist/` and `postings/inbox/` with status `shortlisted`, a score, and no ledger decision. Best score first |
-| Excluded | Notes in `postings/inbox/` or `postings/shortlist/` with a score, a reason starting `excl:` and no ledger decision. Best score first. Never shown under Leads to pick |
+| Filtered | Every posting that is not a lead and not in a packet, one row each, with a Stage. Passed: ledger decision `passed`. Gated: a note with a `gate:` reason, no score, no decision. Ruled out: a scored note with an `excl:` reason and no decision. Passed wins over the others. Sorted by score, blanks last; the page sorts on any header and filters on any text |
 | Applied by week | Application notes with an `applied` date, grouped Sunday to Saturday, newest week first, with empty weeks between the first application and this week shown |
 | Posting age | Days from the `found` date in the application's `posting.md` to the build date. Blank when `found` is missing. To-dos sort by posting age, youngest first, blank last |
 | Posting link | The `url` in the application's `posting.md`. A posting with no `https` URL, such as a pasted one, shows as plain text |
