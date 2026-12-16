@@ -26,6 +26,13 @@ The only writer of `postings/inbox/` and `postings/ledger/`. Nothing else create
 4. Exit 2 means some lines were invalid. Show each reason to the applicant. The valid lines are already ingested. A corrupt ledger line stops the run: report its file and line.
 5. Hand the new keys to `rank-postings`. Commit only `postings/inbox/` and `postings/ledger/` for this task. Pull first, push when done.
 
+## Graph tags
+
+Every posting and application note carries a derived `tags:` list so Obsidian's graph view links notes by `company/<name>`, `vertical/<name>` and `skill/<name>`. No wikilinks. `scripts/graph_tags.py` writes them: this skill at ingest, `rank-postings` after it sets `technologies`, `track-application` when it makes a packet. The vertical comes from an optional `vertical:` on the company's entry in `profile/companies.yaml`; no entry means no vertical tag. Other tags on a note are kept.
+
+- `python3 scripts/graph_tags.py backfill --vault <vault> [--dry-run]` retags every posting and application note and lists companies with no vertical.
+- `python3 scripts/graph_tags.py check --vault <vault>` exits 3 when any note's tags are out of date.
+
 ## Ledger updates
 
 Other skills change a posting's ledger line only through `scripts/ledger.py update --vault <vault> --key <key>` with `--score`, `--reasons`, `--decision` (`picked`, `passed`, `ignored`), `--outcome` (`response`, `screen`, `interview`, `offer`, `rejection`) or `--criteria-v`. `ledger.py lookup` prints a line. The script refuses any other field.
@@ -39,4 +46,4 @@ Other skills change a posting's ledger line only through `scripts/ledger.py upda
 
 ## Tests
 
-`python3 -I tests/run_tests.py` runs offline against `examples/vault`.
+`python3 -I tests/run_tests.py` and `python3 -I tests/test_graph_tags.py` run offline against `examples/vault`.

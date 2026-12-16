@@ -1,4 +1,5 @@
 # Company type for the non-tech score bonus. non_tech only when the company does the regulated or
 # physical business itself. A software company serving such an industry is tech. Research a company
-# before adding it.
+# before adding it. Optional `vertical: <word>` per company becomes the vertical/<word> tag that links
+# notes in Obsidian's graph.
 companies: {}

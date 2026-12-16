@@ -41,6 +41,7 @@ class T(unittest.TestCase):
         self.assertIn('company: "Acme Robotics"', txt)
         self.assertIn("status: new", txt)
         self.assertIn('technologies: ["Python"]', txt)
+        self.assertIn('tags: ["company/acme-robotics", "skill/python"]', txt)
         self.assertTrue(txt.endswith("Lead a team.\n"))
         row = self.ledger_rows()[0]
         self.assertEqual(list(row), list(ledger.FIELDS))

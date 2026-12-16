@@ -31,7 +31,7 @@ Note format and rules: `references/note-format.md`.
 
 ## Checks
 
-- `check` prints `0 problems`.
+- `check` prints `0 problems`. It also flags a packet whose graph `tags:` are out of date (fix: `ingest-postings/scripts/graph_tags.py backfill`).
 - After create: one folder, one ledger decision `picked`, the posting note gone from the inbox or shortlist, one timeline line `ready`.
 - After update: one new timeline line per change, and `status_date` matches the newest status line.
 - A second identical update changes nothing for status. No email was read or sent.

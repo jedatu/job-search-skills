@@ -32,6 +32,7 @@ try:
 except ImportError:
     sys.exit("rank-postings needs PyYAML: pip install pyyaml")
 import ledger  # noqa: E402
+import graph_tags  # noqa: E402
 
 DIMS = ("technical", "experience", "alignment", "culture")
 AGENT_CODE = re.compile(r"^((skills|exp|align|culture|track):[a-z0-9_:+.#-]+|gate:[a-z_]+|excl:(stack|language))$")
@@ -369,8 +370,10 @@ def cmd_apply(a):
             upd["summary"] = json.dumps(j["summary"].strip(), ensure_ascii=False)
         done.append((j["key"], fm, score, gates, reasons, path, dest, m, text, upd))
     if not a.dry_run:
+        verticals = graph_tags.load_verticals(a.vault)
         for key, fm, score, gates, reasons, path, dest, m, text, upd in done:
             new = "---\n" + set_fm(m.group(1), upd) + "\n---\n" + text[m.end():]
+            new = graph_tags.retag(new, verticals)
             target = Path(a.vault) / "postings" / dest / path.name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(new)

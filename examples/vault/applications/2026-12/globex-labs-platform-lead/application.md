@@ -9,5 +9,6 @@ status_date: 2026-12-04
 next_step: ""
 next_step_date:
 contacts: []
+tags: ["company/globex-labs"]
 ---
 - 2026-12-04 applied

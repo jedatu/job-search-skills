@@ -81,6 +81,8 @@ together.
 - `reviews/YYYY-MM-DD.md`
 - `prep-materials/`, `linkedin/`, `communication/`, `tracking/mail-checks/`
 
+Posting and application notes also carry a derived `tags:` list (`company/…`, `vertical/…`, `skill/…`) written by `ingest-postings/scripts/graph_tags.py`; never wikilinks.
+
 Note formats (frontmatter fields, ledger line shape) are defined in the vault's `CLAUDE.md`.
 Skills must read those fields by name and must not invent new ones without updating both files.
 
