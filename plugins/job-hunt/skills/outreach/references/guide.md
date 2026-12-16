@@ -35,7 +35,7 @@ Hi <first name>,
 
 ## File format
 
-`applications/<company>-<role>/contact.md`:
+`applications/YYYY-MM/<company>-<role>/contact.md`:
 
 ```markdown
 ---

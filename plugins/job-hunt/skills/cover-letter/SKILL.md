@@ -9,7 +9,7 @@ You draft. `scripts/cover_letter.py` checks. Every claim in a letter comes from 
 
 ## Inputs
 
-- Vault path and the application folder `applications/<company>-<role>/`. It must hold `posting.md` and `application.md`. Write `resume.md` there first with `tailor-resume`. The letter must not contradict it.
+- Vault path and the application folder `applications/YYYY-MM/<company>-<role>/`. It must hold `posting.md` and `application.md`. Write `resume.md` there first with `tailor-resume`. The letter must not contradict it.
 - Vault files: `profile/applicant.md` (name, phone, email), `career-narrative.md` and `career-index.md`, both banks, `resume-em.md`, `resume-ic.md`, `coaching-notes.md`. If one is missing, say which and stop.
 - `references/guide.md`, the full writing guide. Read it before the first draft in a session.
 - `references/reasoning.md`, the reasoning file format.
@@ -20,10 +20,10 @@ You draft. `scripts/cover_letter.py` checks. Every claim in a letter comes from 
 2. **Find the proof.** `python3 scripts/cover_letter.py facts --vault <vault> --match <word>` lists the narrative sections and bank wordings for a word, marked Locked or Open. Read each section you use in `career-narrative.md` before writing a claim. A letter may only say what a Locked section allows. Open is not ready. Numbers come from the record, never from memory.
 3. **Pick the opening, A, B or C.** C is the default. A needs a company fact tied to the applicant's proof. B needs a belief the record supports. If another application at the same company has a letter, use a different opening.
 4. **Company fact.** Optional. Find it yourself outside the posting, verify it, and keep its URL for the reasoning file. If the applicant has not said what they know about that problem, ask. Never write a belief for them. A letter with no company fact beats a forced one.
-5. **Write the letter** to `applications/<company>-<role>/cover-letter.md` in the shape from the guide: greeting, opening, one lead-in sentence, three to five bold-labeled bullets, close, `Kind regards,` and the name. The markdown holds the letter from the greeting to the signature. The header and date belong to `build-pdf`, which writes `cover-letter.pdf` beside it.
+5. **Write the letter** to `applications/YYYY-MM/<company>-<role>/cover-letter.md` in the shape from the guide: greeting, opening, one lead-in sentence, three to five bold-labeled bullets, close, `Kind regards,` and the name. The markdown holds the letter from the greeting to the signature. The header and date belong to `build-pdf`, which writes `cover-letter.pdf` beside it.
 6. **Write the reasoning file** `cover-letter-reasoning.md` with its frontmatter and table, one row per opening paragraph, bullet and the close. It goes in the packet and is not shown in chat.
 7. **Run the `no-ai-tells` pass** on the opening and the bullet text only. Leave the lead-in, bold labels and close alone.
-8. **Check:** `python3 scripts/cover_letter.py check --vault <vault> --app applications/<company>-<role>`. Exit 1 lists each failure. Fix the letter or the file, never the script.
+8. **Check:** `python3 scripts/cover_letter.py check --vault <vault> --app applications/YYYY-MM/<company>-<role>`. Exit 1 lists each failure. Fix the letter or the file, never the script.
 9. **Tell the applicant** the opening used, any claim that stretches the record (keep, soften or drop), and the check result. Then give the next action: review, then `build-pdf`. Add a timeline line to `application.md` with `track-application`: `cover letter drafted, opening C`.
 
 ## Coedit feedback

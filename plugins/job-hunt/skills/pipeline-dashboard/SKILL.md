@@ -30,7 +30,7 @@ Today against target, funnel, applied by week (Sunday to Saturday), leads to pic
 
 The Reconsider button on the Excluded tab copies "Reconsider excluded posting <key> ...: move it to the shortlist." Handle it with `rank_postings.py reinstate --vault <vault> --keys <key>`, rebuild the dashboard and republish.
 
-To-dos for a ready packet have a Discard button. It copies "Discard the packet for applications/<folder>: I am not applying." Handle that request with `track-application discard`, rebuild the dashboard, and republish.
+To-dos for a ready packet have a Discard button. It copies "Discard the packet for applications/<YYYY-MM/folder>: I am not applying." Handle that request with `track-application discard`, rebuild the dashboard, and republish.
 
 Each application row has two buttons, research a follow-up and prep for an interview. A published page cannot start Project work, so the buttons copy a ready-made request to paste into the Project chat. Why, and the one other route, is in `references/button-options.md`.
 

@@ -20,6 +20,34 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ingest-postings" / "scripts"))
 import ledger  # noqa: E402
 
+def app_notes(vault):
+    """All application notes. Layout: applications/YYYY-MM/<company>-<role>/application.md."""
+    return sorted((Path(vault) / "applications").glob("*/*/application.md"))
+
+
+def app_folder(f):
+    """The folder as a path under applications/, for example 2026-12/acme-staff-engineer."""
+    return f"{f.parent.parent.name}/{f.parent.name}"
+
+
+def resolve_app(vault, app):
+    """Turn --app into an application folder. Accepts 2026-12/name, applications/2026-12/name, or a bare name
+    when exactly one month folder holds it. Returns None when nothing matches; raises ValueError when ambiguous."""
+    root = Path(vault) / "applications"
+    app = str(app).strip().strip("/")
+    if app.startswith("applications/"):
+        app = app[len("applications/"):]
+    if (root / app / "application.md").is_file():
+        return root / app
+    if "/" not in app:
+        hits = [f.parent for f in root.glob(f"*/{app}/application.md")]
+        if len(hits) > 1:
+            raise ValueError(f"{app} is in more than one month folder: " + ", ".join(app_folder(h / "application.md") for h in hits))
+        if hits:
+            return hits[0]
+    return None
+
+
 KINDS = ("confirmation", "rejection", "screen", "interview", "assessment", "recruiter", "incomplete", "offer", "alert", "noise")
 RESPONSE_KINDS = KINDS[:8]
 RANK = {"ready": 0, "applied": 1, "screening": 2, "interviewing": 3, "offer": 4}
@@ -58,12 +86,12 @@ def fm_set(fm, key, value):
 
 def load_apps(vault):
     apps = []
-    for f in sorted((Path(vault) / "applications").glob("*/application.md")):
+    for f in app_notes(vault):
         try:
             fm, body = split_note(f.read_text())
         except ValueError:
             sys.exit(f"{f}: no frontmatter")
-        apps.append({"folder": f.parent.name, "path": f, "fm": fm, "body": body,
+        apps.append({"folder": app_folder(f), "path": f, "fm": fm, "body": body,
                      "company": fm_get(fm, "company"), "role": fm_get(fm, "role"), "status": fm_get(fm, "status") or "ready"})
     return apps
 

@@ -3,7 +3,7 @@
 
   pipeline_dashboard.py build --vault V --out FILE [--today YYYY-MM-DD] [--json FILE]
 
-Reads applications/*/application.md, postings/{inbox,shortlist}/*.md, postings/ledger/*.jsonl,
+Reads applications/*/*/application.md, postings/{inbox,shortlist}/*.md, postings/ledger/*.jsonl,
 postings/runs/*.jsonl and profile/ (to tell which technologies and certifications the record holds).
 Writes only FILE (and --json if given). Put FILE outside the public repo: it holds applicant data.
 Exit 0 ok, 1 failure."""
@@ -69,7 +69,7 @@ def weekly(sent, today):
 
 def load_applications(vault, today):
     apps = []
-    for f in sorted((vault / "applications").glob("*/application.md")):
+    for f in sorted((vault / "applications").glob("*/*/application.md")):
         try:
             fm, body = split_note(f.read_text())
         except ValueError:
@@ -84,7 +84,7 @@ def load_applications(vault, today):
             except ValueError:
                 pass
         apps.append({
-            "folder": folder.name, "company": fm_get(fm, "company"), "role": fm_get(fm, "role"),
+            "folder": f"{folder.parent.name}/{folder.name}", "company": fm_get(fm, "company"), "role": fm_get(fm, "role"),
             "status": status, "status_date": fm_get(fm, "status_date"), "applied": fm_get(fm, "applied"),
             "source": fm_get(fm, "source"), "found": found, "url": url, "next_step": fm_get(fm, "next_step"), "next_step_date": fm_get(fm, "next_step_date"),
             "contacts": parse_list(fm_get(fm, "contacts")),

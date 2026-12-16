@@ -10,7 +10,7 @@ You read and classify email. `scripts/mail_check.py` does the window, the matchi
 ## Inputs
 
 - Vault path. `profile/applicant.md` must hold the line ``- Gmail query: `...` `` under Job mail. The Gmail connector must be connected.
-- `applications/<company>-<role>/application.md` notes (format in the vault's `CLAUDE.md`). If `applications/` is missing or empty, say so: replies are then reported as unmatched and nothing is recorded.
+- `applications/YYYY-MM/<company>-<role>/application.md` notes (format in the vault's `CLAUDE.md`). If `applications/` is missing or empty, say so: replies are then reported as unmatched and nothing is recorded.
 
 ## Hard limits
 

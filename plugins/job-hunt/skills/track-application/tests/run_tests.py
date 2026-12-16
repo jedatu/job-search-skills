@@ -53,7 +53,7 @@ class T(unittest.TestCase):
                               capture_output=True, text=True)
 
     def app(self, name="initech-systems-staff-engineer-platform"):
-        return (self.vault / "applications" / name / "application.md").read_text()
+        return (self.vault / "applications" / "2026-12" / name / "application.md").read_text()
 
     def row(self, key):
         return next(d for _, _, d in ledger.read_ledger(self.vault) if d["key"] == key)
@@ -68,7 +68,7 @@ class T(unittest.TestCase):
         self.assertIn('company: "Initech Systems"', t)
         self.assertIn("status: ready", t)
         self.assertTrue(t.rstrip().endswith("- 2026-12-15 ready"))
-        d = self.vault / "applications/initech-systems-staff-engineer-platform"
+        d = self.vault / "applications/2026-12/initech-systems-staff-engineer-platform"
         self.assertIn("status: picked", (d / "posting.md").read_text())
         self.assertIn("Requisition R-77", (d / "posting.md").read_text())
         self.assertFalse(self.note.exists())
@@ -88,7 +88,7 @@ class T(unittest.TestCase):
         r = self.run_ta("create", "--key", "cccc")
         self.assertEqual(r.returncode, 2)
         self.assertIn("no ledger line", r.stderr)
-        self.assertFalse((self.vault / "applications/initech-systems-staff-engineer-platform").exists())
+        self.assertFalse((self.vault / "applications/2026-12/initech-systems-staff-engineer-platform").exists())
 
     def test_dry_run_writes_nothing(self):
         r = self.run_ta("create", "--key", KEY[:8], "--dry-run")
@@ -171,7 +171,7 @@ class T(unittest.TestCase):
 
     def test_mail_check_note_still_valid_after_update(self):
         # Notes mail-check wrote must pass check and take updates.
-        d = self.vault / "applications/acme-robotics-staff-engineer"
+        d = self.vault / "applications/2026-12/acme-robotics-staff-engineer"
         t = d / "application.md"
         t.write_text(t.read_text() + "- 2026-12-05 confirmation. Received. gmail:abc\n")
         self.assertEqual(self.run_ta("check").returncode, 0)
@@ -183,11 +183,33 @@ class T(unittest.TestCase):
         r = self.run_ta("list", "--status", "applied")
         self.assertIn("acme-robotics-engineering-manager", r.stdout)
         self.assertNotIn("northwind", r.stdout)
-        bad = self.vault / "applications/globex-labs-platform-lead/application.md"
+        bad = self.vault / "applications/2026-12/globex-labs-platform-lead/application.md"
         bad.write_text(bad.read_text().replace("status: applied", "status: bogus"))
         r = self.run_ta("check")
         self.assertEqual(r.returncode, 2)
         self.assertIn("bad status", r.stderr)
+
+    def test_month_folder_follows_date_and_names_stay_unique(self):
+        r = self.run_ta("create", "--key", KEY[:8], "--date", "2027-01-03")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        d = self.vault / "applications/2027-01/initech-systems-staff-engineer-platform"
+        self.assertTrue((d / "application.md").is_file())
+        r = self.run_ta("update", "--app", "applications/2027-01/initech-systems-staff-engineer-platform", "--event", "x", "--date", "2027-01-04")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        # the same name in a second month is ambiguous for a bare --app
+        (self.vault / "applications/2026-12/initech-systems-staff-engineer-platform").mkdir()
+        (self.vault / "applications/2026-12/initech-systems-staff-engineer-platform/application.md").write_text((d / "application.md").read_text())
+        r = self.run_ta("update", "--app", "initech-systems-staff-engineer-platform", "--event", "y")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("more than one month folder", r.stderr)
+
+    def test_check_flags_bad_month_folder(self):
+        src = self.vault / "applications/2026-12/globex-labs-platform-lead"
+        (self.vault / "applications/december").mkdir()
+        src.rename(self.vault / "applications/december/globex-labs-platform-lead")
+        r = self.run_ta("check")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("is not YYYY-MM", r.stderr)
 
     def test_missing_vault_profile(self):
         r = subprocess.run([sys.executable, str(SKILL / "scripts/track_application.py"), "list", "--vault", str(self.tmp)], capture_output=True, text=True)

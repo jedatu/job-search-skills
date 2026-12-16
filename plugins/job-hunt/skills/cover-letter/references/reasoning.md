@@ -1,6 +1,6 @@
 # Reasoning file format
 
-`applications/<company>-<role>/cover-letter-reasoning.md`. It records why each part of the letter says what it says, so the applicant can audit a claim and `check` can verify it.
+`applications/YYYY-MM/<company>-<role>/cover-letter-reasoning.md`. It records why each part of the letter says what it says, so the applicant can audit a claim and `check` can verify it.
 
 ```markdown
 ---

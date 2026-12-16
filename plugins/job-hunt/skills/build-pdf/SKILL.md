@@ -9,16 +9,16 @@ description: Use after tailor-resume or cover-letter, when the applicant needs t
 
 ## Inputs
 
-- Vault path and an application folder: `applications/<company>-<role>/` with `resume.md` and, for the letter, `cover-letter.md`.
+- Vault path and an application folder: `applications/YYYY-MM/<company>-<role>/` with `resume.md` and, for the letter, `cover-letter.md`.
 - The letter takes its name and contact line from the `resume.md` beside it, or from `profile/resume-em.md` when there is none. If neither exists the script exits 2. Say what is missing and stop.
 - The check-resume skill, in this plugin. The resume build runs it.
 
 ## Steps
 
 1. Run `check-resume` first if `resume.md` changed since it last passed. Never render a resume that fails it.
-2. Resume: `python3 scripts/build_pdf.py resume --vault <vault> applications/<company>-<role>`. It writes `resume.pdf` beside the markdown, so check-resume can count pages, then runs check-resume with the PDF present. Two pages is the rule. If it reports another count, go back to `tailor-resume` and drop the weakest bullets or restore them. Never shrink the type or the margins.
-3. Letter: `python3 scripts/build_pdf.py letter --vault <vault> applications/<company>-<role> [--date "Month D, YYYY"]`. One page. It reports body words and warns at 350 or more. If it runs long, cut content in `cover-letter`. The date defaults to today, so pass `--date` when the letter is for another day.
-4. Both at once: `python3 scripts/build_pdf.py all --vault <vault> applications/<company>-<role>`.
+2. Resume: `python3 scripts/build_pdf.py resume --vault <vault> applications/YYYY-MM/<company>-<role>`. It writes `resume.pdf` beside the markdown, so check-resume can count pages, then runs check-resume with the PDF present. Two pages is the rule. If it reports another count, go back to `tailor-resume` and drop the weakest bullets or restore them. Never shrink the type or the margins.
+3. Letter: `python3 scripts/build_pdf.py letter --vault <vault> applications/YYYY-MM/<company>-<role> [--date "Month D, YYYY"]`. One page. It reports body words and warns at 350 or more. If it runs long, cut content in `cover-letter`. The date defaults to today, so pass `--date` when the letter is for another day.
+4. Both at once: `python3 scripts/build_pdf.py all --vault <vault> applications/YYYY-MM/<company>-<role>`.
 5. Library: add `--library <folder>` to copy each PDF as `<Name>-<application-folder>-resume|cover-letter-<date>.pdf`. In the Project, the folder is `/mnt/project-files/pdfs/<application-folder>/`. Attach the files to the reply.
 6. Tell the applicant the PDF is for uploading and that they submit by hand. Record the render with `track-application`.
 

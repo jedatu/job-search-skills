@@ -6,7 +6,7 @@ from pathlib import Path
 SKILL = Path(__file__).resolve().parent.parent
 VAULT_SRC = SKILL.parents[3] / "examples" / "vault"
 CMD = [sys.executable, str(SKILL / "scripts/outreach.py")]
-APP = "applications/northwind-freight-staff-engineer"
+APP = "applications/2026-12/northwind-freight-staff-engineer"
 
 
 class T(unittest.TestCase):
@@ -80,7 +80,7 @@ class T(unittest.TestCase):
         self.fails("company: Northwind Freight\nrole", "company: Other Co\nrole", "differs from application.md")
 
     def test_same_person_other_application_warns(self):
-        other = self.vault / "applications" / "acme-robotics-staff-engineer"
+        other = self.vault / "applications" / "2026-12" / "acme-robotics-staff-engineer"
         shutil.copy(self.app / "contact.md", other / "contact.md")
         rc, out = self.check()
         self.assertEqual(rc, 0, out)

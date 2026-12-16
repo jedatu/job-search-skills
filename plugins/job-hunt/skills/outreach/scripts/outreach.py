@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks for the cold-contact file of an application. Standard library only.
 
-  outreach.py check --vault V --app applications/<company>-<role>
+  outreach.py check --vault V --app applications/YYYY-MM/<company>-<role>
 
 Reads contact.md, posting.md and application.md in the application folder plus the vault profile.
 Writes nothing. Exit 0 pass, 1 fail, 2 missing file. Nothing here sends anything.
@@ -151,9 +151,9 @@ def check_contact(vault, app):
     # The same person must not be a contact on another application unless the company matches.
     apps = Path(vault) / "applications"
     if fm.get("name") and apps.is_dir():
-        for other in sorted(apps.iterdir()):
-            oc = other / "contact.md"
-            if other == app or not oc.is_file():
+        for oc in sorted(apps.glob("*/*/contact.md")):
+            other = oc.parent
+            if other == app:
                 continue
             ofm, _ = C.frontmatter(oc.read_text(encoding="utf-8"))
             if ofm.get("name", "").lower() == fm["name"].lower() and ofm.get("status") in ("drafted", "sent", "replied"):

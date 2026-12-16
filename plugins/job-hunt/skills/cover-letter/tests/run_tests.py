@@ -6,7 +6,7 @@ from pathlib import Path
 SKILL = Path(__file__).resolve().parent.parent
 VAULT_SRC = SKILL.parents[3] / "examples" / "vault"
 CMD = [sys.executable, str(SKILL / "scripts/cover_letter.py")]
-APP = "applications/northwind-freight-staff-engineer"
+APP = "applications/2026-12/northwind-freight-staff-engineer"
 
 
 class T(unittest.TestCase):
@@ -92,7 +92,7 @@ class T(unittest.TestCase):
         self.assertIn("opening only", out)
 
     def test_opening_rotation_same_company(self):
-        other = self.vault / "applications" / "northwind-freight-principal-engineer"
+        other = self.vault / "applications" / "2026-12" / "northwind-freight-principal-engineer"
         shutil.copytree(self.app, other)
         t = (other / "application.md").read_text().replace("role: Staff Engineer", "role: Principal Engineer")
         (other / "application.md").write_text(t)

@@ -9,7 +9,7 @@ You find one person and draft one short note. `scripts/outreach.py` checks the f
 
 ## Inputs
 
-- Vault path and the application folder `applications/<company>-<role>/`. It must hold `posting.md` and `application.md`. Run `tailor-resume` first so the note matches `resume.md`.
+- Vault path and the application folder `applications/YYYY-MM/<company>-<role>/`. It must hold `posting.md` and `application.md`. Run `tailor-resume` first so the note matches `resume.md`.
 - Vault files: `profile/applicant.md`, `career-narrative.md`, both banks, both bases. If one is missing, say which and stop.
 - `references/guide.md`: who to pick, where to look, the note shape and the file format. Read it before the first draft in a session.
 
@@ -20,8 +20,8 @@ You find one person and draft one short note. `scripts/outreach.py` checks the f
 3. **Choose one proof.** Run `python3 ../cover-letter/scripts/cover_letter.py facts --vault <vault> --match <word>` for the posting's top requirement. Use one Locked fact from the record. Numbers come from the record. Open sections are not ready.
 4. **Draft the note** in the shape from the guide: greeting, then two or three sentences. One proof, the role named, one small question. No attachment, link, pay or request for a referral outright.
 5. **Run the `no-ai-tells` pass** on the note.
-6. **Write** `applications/<company>-<role>/contact.md` with its frontmatter, `## Note` and `## Why this person`. Status is `drafted`.
-7. **Check:** `python3 scripts/outreach.py check --vault <vault> --app applications/<company>-<role>`. Exit 1 lists each failure. Fix the file, never the script.
+6. **Write** `applications/YYYY-MM/<company>-<role>/contact.md` with its frontmatter, `## Note` and `## Why this person`. Status is `drafted`.
+7. **Check:** `python3 scripts/outreach.py check --vault <vault> --app applications/YYYY-MM/<company>-<role>`. Exit 1 lists each failure. Fix the file, never the script.
 8. **Record it** with `track-application`: `update --app <folder> --contact "<name>" --event "contact drafted: <role>, <channel>"`. When the applicant says they sent it, `--event "contact note sent"` and set contact `status: sent` by hand with their approval. Replies come through `mail-check` or the applicant.
 9. **Tell the applicant** who the person is, why, the channel, the note, and any warning from `check`. Say it is a draft, give its path, and say the applicant sends it. Close with the next action.
 

@@ -34,7 +34,7 @@ class T(unittest.TestCase):
                               capture_output=True, text=True)
 
     def app(self, name):
-        return (self.vault / "applications" / name / "application.md").read_text()
+        return (self.vault / "applications" / "2026-12" / name / "application.md").read_text()
 
     def outcome(self, n):
         return ledger.read_ledger(self.vault) and next(d["outcome"] for _, _, d in ledger.read_ledger(self.vault) if d["key"] == f"aaaaaaaaaaaaaaa{n}")

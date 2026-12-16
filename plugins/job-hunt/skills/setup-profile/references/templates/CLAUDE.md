@@ -32,7 +32,7 @@ search strategy, resume, LinkedIn, interview prep, offer review and negotiation.
 | `profile/application-answers.md`, `coaching-notes.md` | Form answers, search strategy notes |
 | `postings/inbox/`, `postings/shortlist/` | New postings, and postings worth a look |
 | `postings/ledger/YYYY-MM.jsonl`, `postings/runs/YYYY-MM.jsonl` | One line per posting ever seen, one line per query per run |
-| `applications/<company>-<role>/` | One folder per application |
+| `applications/YYYY-MM/<company>-<role>/` | One folder per application |
 | `reviews/YYYY-MM-DD.md` | Ranking and outcome reviews with approved changes |
 | `prep-materials/`, `linkedin/`, `communication/` | Study guides, profile copy, message drafts |
 | `tracking/mail-checks/` | Mail check reports |

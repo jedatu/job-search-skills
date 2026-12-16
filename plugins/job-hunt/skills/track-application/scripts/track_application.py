@@ -2,14 +2,15 @@
 """Application note helper. Standard library only. Never touches email or submits anything.
 
   track_application.py create --vault V (--key K | --note PATH) [--date YYYY-MM-DD] [--dry-run]
-  track_application.py update --vault V --app FOLDER [--status S] [--date D] [--applied D]
+  track_application.py update --vault V --app YYYY-MM/FOLDER [--status S] [--date D] [--applied D]
                               [--next-step TEXT] [--next-step-date D] [--clear-next-step]
                               [--contact NAME]... [--event TEXT] [--dry-run]
   track_application.py list   --vault V [--status S] [--open] [--due DATE]
   track_application.py check  --vault V
 
-create: turns a posting note in postings/inbox/ or postings/shortlist/ into applications/<company>-<role>/
+create: turns a posting note in postings/inbox/ or postings/shortlist/ into applications/YYYY-MM/<company>-<role>/
   (posting.md, application.md with status ready), sets the ledger decision to picked, and moves the note.
+  YYYY-MM is the month of --date (today by default). The folder never moves after that.
 update: sets status (forward only; rejected and withdrawn from any open status), next step, contacts,
   and adds one timeline line. Ledger outcome follows status through ledger.py.
 Exit 0 ok, 2 refused or checks failed, 1 failure."""
@@ -24,7 +25,7 @@ HERE = Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parents[2] / "ingest-postings" / "scripts"))
 sys.path.insert(0, str(HERE.parents[2] / "mail-check" / "scripts"))
 import ledger  # noqa: E402
-from mail_check import split_note, fm_get, fm_set, RANK, TERMINAL, OUT_RANK  # noqa: E402
+from mail_check import split_note, fm_get, fm_set, RANK, TERMINAL, OUT_RANK, app_notes, app_folder, resolve_app  # noqa: E402
 
 STATUSES = ("ready", "applied", "screening", "interviewing", "offer", "rejected", "withdrawn")
 STATUS_OUTCOME = {"screening": "screen", "interviewing": "interview", "offer": "offer", "rejected": "rejection"}
@@ -81,6 +82,16 @@ def find_note(vault, key, note):
     return hits[0]
 
 
+def find_app(v, app):
+    try:
+        d = resolve_app(v, app)
+    except ValueError as e:
+        die(str(e))
+    if d is None:
+        die(f"no such application: {v / 'applications' / app}")
+    return d / "application.md"
+
+
 def create(a):
     v = Path(a.vault)
     day = need_date(a.date, "--date") or date.today().isoformat()
@@ -92,14 +103,16 @@ def create(a):
     if not any(d.get("key") == key for _, _, d in ledger.read_ledger(v)):
         die(f"key {key} has no ledger line; postings enter only through ingest-postings")
     folder = f"{slug(company)}-{slug(title)}"
-    dest = v / "applications" / folder
+    dest = v / "applications" / day[:7] / folder
+    if list((v / "applications").glob(f"*/{folder}")):
+        die(f"{folder} already exists in another month folder; refusing to create a duplicate")
     if dest.exists():
         die(f"{dest} already exists; refusing to overwrite")
     posting = fm_set(fm, "status", "picked")
     app = "\n".join(["---", f"company: {q(company)}", f"role: {q(title)}", 'posting: "[[posting]]"', "applied:",
                      f"source: {q(fm_get(fm, 'source'))}", "status: ready", f"status_date: {day}",
                      'next_step: ""', "next_step_date:", "contacts: []", "---", f"- {day} ready", ""])
-    print(f"{'dry run: ' if a.dry_run else ''}create applications/{folder} from {note.name}; ledger decision picked; note moved")
+    print(f"{'dry run: ' if a.dry_run else ''}create applications/{day[:7]}/{folder} from {note.name}; ledger decision picked; note moved")
     if a.dry_run:
         return
     dest.mkdir(parents=True)
@@ -118,9 +131,7 @@ def update(a):
     day = need_date(a.date, "--date") or date.today().isoformat()
     need_date(a.applied, "--applied")
     need_date(a.next_step_date, "--next-step-date")
-    p = v / "applications" / a.app / "application.md"
-    if not p.is_file():
-        die(f"no such application: {p}")
+    p = find_app(v, a.app)
     fm, body = split_note(p.read_text())
     cur = fm_get(fm, "status") or "ready"
     lines, outcome = [], None
@@ -182,7 +193,7 @@ def update(a):
 
 def load(vault):
     out = []
-    for f in sorted((Path(vault) / "applications").glob("*/application.md")):
+    for f in app_notes(vault):
         try:
             fm, body = split_note(f.read_text())
         except ValueError:
@@ -202,7 +213,7 @@ def lst(a):
         nd = fm_get(fm, "next_step_date")
         if a.due and not (nd and nd <= a.due and st not in TERMINAL):
             continue
-        rows.append((f.parent.name, st, fm_get(fm, "status_date"), nd, fm_get(fm, "next_step")))
+        rows.append((app_folder(f), st, fm_get(fm, "status_date"), nd, fm_get(fm, "next_step")))
     print("| application | status | since | next date | next step |\n|---|---|---|---|---|")
     for r in rows:
         print("| " + " | ".join(x or "" for x in r) + " |")
@@ -212,7 +223,7 @@ def lst(a):
 def check(a):
     errs, apps = [], load(a.vault)
     for f, fm, body in apps:
-        n = f.parent.name
+        n = app_folder(f)
         for k in FIELDS:
             if not re.search(rf"^{k}:", fm, re.M):
                 errs.append(f"{n}: missing field {k}")
@@ -223,8 +234,10 @@ def check(a):
             errs.append(f"{n}: bad status_date")
         if st in ("applied", "screening", "interviewing", "offer") and not fm_get(fm, "applied"):
             errs.append(f"{n}: status {st} but applied is blank")
-        if slug(fm_get(fm, "company")) + "-" + slug(fm_get(fm, "role")) != n:
+        if slug(fm_get(fm, "company")) + "-" + slug(fm_get(fm, "role")) != f.parent.name:
             errs.append(f"{n}: folder name does not match company and role")
+        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", f.parent.parent.name):
+            errs.append(f"{n}: month folder {f.parent.parent.name!r} is not YYYY-MM")
         if not (f.parent / "posting.md").is_file():
             errs.append(f"{n}: missing posting.md")
         tl = [l for l in body.splitlines() if l.strip()]
@@ -245,9 +258,7 @@ def check(a):
 def discard(a):
     """The applicant will not apply: a ready packet is withdrawn and its posting is marked passed."""
     v = Path(a.vault)
-    p = v / "applications" / a.app / "application.md"
-    if not p.is_file():
-        die(f"no such application: {p}")
+    p = find_app(v, a.app)
     fm, _ = split_note(p.read_text())
     cur = fm_get(fm, "status") or "ready"
     if cur != "ready":

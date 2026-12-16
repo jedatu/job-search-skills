@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks for cover letters and their reasoning files. Standard library only.
 
-  cover_letter.py check  --vault V --app applications/<company>-<role>
+  cover_letter.py check  --vault V --app applications/YYYY-MM/<company>-<role>
   cover_letter.py facts  --vault V --match WORD [--match WORD ...]
   cover_letter.py coedit --before MARKED.md --after NEW.md
 
@@ -335,7 +335,7 @@ def check_reasoning(vault, app, reasoning, d, plain, appnote):
     company = afm.get("company", "")
     apps = Path(vault) / "applications"
     if company and apps.is_dir() and opening in ("A", "B", "C"):
-        for other in sorted(apps.iterdir()):
+        for other in sorted(p.parent for p in apps.glob("*/*/application.md")):
             if other == app or not (other / "application.md").is_file() or not (other / "cover-letter-reasoning.md").is_file():
                 continue
             ofm, _ = frontmatter((other / "application.md").read_text(encoding="utf-8"))
