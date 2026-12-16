@@ -5,15 +5,20 @@
       JSONL of postings still to rank: key, path, company, title, location, salary, auto
       (script-read location, band and gates). Ranked = criteria_v set. --stale adds postings
       ranked under an older criteria_v.
+  rank_postings.py reinstate --vault V --keys a,b
+      After the applicant agrees to reconsider Excluded postings: replaces each excl:<rule> reason with
+      override:<rule>, sets the note to shortlisted and moves it to postings/shortlist/. Score unchanged.
   rank_postings.py apply --vault V --input judgments.jsonl [--dry-run]
       Combines the agent's judgments with the deterministic gates and adjustments, then writes the
       note frontmatter (moves it to postings/shortlist/ at shortlist_min) and the ledger line.
 
 Judgment line: {"key":"..", "dims":{"technical":0-100,"experience":..,"alignment":..,"culture":..},
   "gates":["gate:.."], "reasons":["skills:missing:go"], "stretch":false, "technologies":[],
-  "certifications":[], "work_mode":"remote|hybrid|onsite" (optional), "country":"US" (optional),
+  "certifications":[], "summary":"Location. FIT: a, b. GAP: c, d.", "work_mode":"remote|hybrid|onsite" (optional), "country":"US" (optional),
   "salary_bottom":int, "salary_top":int (optional, when the band is in the text not the note)}
-dims may be omitted when gates is non-empty. Exit 2 when any line is rejected; valid lines still apply."""
+dims and summary may be omitted when gates is non-empty. summary is 30 words or fewer. An excl:<rule> code
+(excl:stack, excl:language; the script adds excl:pay) keeps the score but marks the posting Excluded: it is
+never shortlisted and stays in postings/inbox/. Exit 2 when any line is rejected; valid lines still apply."""
 import argparse
 import json
 import re
@@ -29,7 +34,7 @@ except ImportError:
 import ledger  # noqa: E402
 
 DIMS = ("technical", "experience", "alignment", "culture")
-AGENT_CODE = re.compile(r"^((skills|exp|align|culture|track):[a-z0-9_:+.#-]+|gate:[a-z_]+)$")
+AGENT_CODE = re.compile(r"^((skills|exp|align|culture|track):[a-z0-9_:+.#-]+|gate:[a-z_]+|excl:(stack|language))$")
 STATES = ("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH "
           "OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC").split()
 STATE_RE = re.compile(r",\s*(" + "|".join(STATES) + r")\b")
@@ -183,6 +188,18 @@ def auto_read(fm, text, cfg):
     return {"company_type": company_type(fm.get("company", ""), cfg), "country": country, "work_mode": mode, "place": seg, "band": parse_band(fm.get("salary", "")), "gates": gates}
 
 
+def preferred_place(place, cfg):
+    """True when the place names one of location.preferred_places. A two-letter entry is a state
+    code and matches only as ', OR'; any other entry matches as a whole word, any case."""
+    for term in cfg["location"].get("preferred_places") or []:
+        if re.fullmatch(r"[A-Z]{2}", term):
+            if re.search(r",\s*" + term + r"\b", place or ""):
+                return True
+        elif re.search(r"(?<![A-Za-z])" + re.escape(term) + r"(?![A-Za-z])", place or "", re.I):
+            return True
+    return False
+
+
 def adjustments(auto, j, cfg):
     adj, codes = 0, []
     country = j.get("country") or auto["country"]
@@ -197,6 +214,8 @@ def adjustments(auto, j, cfg):
             key = "home_hybrid" if mode == "hybrid" else "home_onsite"
         else:
             key = "relocation"
+        if key == "relocation" and preferred_place(auto["place"], cfg):
+            key = "relocation_preferred"
         adj += loc[key]
         codes.append(f"loc:{key}")
     if auto["company_type"] == "non_tech":
@@ -217,6 +236,11 @@ def adjustments(auto, j, cfg):
             codes.append("pay:at_threshold")
         else:
             codes.append("pay:band_short")
+        floor = cfg["pay"].get("floor") or 0
+        if floor and band[1] < floor:
+            codes.append("excl:pay")
+        elif floor and band[0] < floor:
+            codes.append("pay:straddles_floor")
     return adj, codes
 
 
@@ -239,6 +263,11 @@ def check_judgment(j):
     if any(c.startswith("gate:") for c in reasons):
         return "gate codes belong in gates"
     if not gates:
+        sm = j.get("summary")
+        if not isinstance(sm, str) or not sm.strip():
+            return 'summary is required for an ungated posting: "Location. FIT: a, b. GAP: c, d." in 30 words or fewer'
+        if len(sm.split()) > 30:
+            return f"summary is {len(sm.split())} words, limit 30"
         d = j.get("dims")
         if not isinstance(d, dict) or any(not isinstance(d.get(k), (int, float)) or not 0 <= d[k] <= 100 for k in DIMS):
             return "dims needs technical, experience, alignment, culture, each 0 to 100"
@@ -255,6 +284,9 @@ def check_judgment(j):
     return None
 
 
+OPTIONAL_FM = ("summary",)
+
+
 def set_fm(block, updates):
     lines = block.splitlines()
     seen = set()
@@ -262,6 +294,10 @@ def set_fm(block, updates):
         k = line.partition(":")[0]
         if k in updates:
             lines[i] = f"{k}: {updates[k]}".rstrip()
+            seen.add(k)
+    for k in OPTIONAL_FM:  # fields older notes lack are added at the end of the block
+        if k in updates and k not in seen:
+            lines.append(f"{k}: {updates[k]}".rstrip())
             seen.add(k)
     missing = set(updates) - seen
     if missing:
@@ -316,18 +352,21 @@ def cmd_apply(a):
         gates = list(dict.fromkeys((j.get("gates") or []) + auto["gates"]))
         adj, codes = adjustments(auto, j, cfg)
         reasons = list(dict.fromkeys(gates + (j.get("reasons") or []) + codes))
+        excluded = any(c.startswith("excl:") for c in reasons)
         if gates:
             score, dest, status = None, "inbox", "new"
         else:
             raw = sum(cfg["weights"][d] * j["dims"][d] for d in DIMS)
             score = max(0, min(100, round(raw + adj)))
-            short = score >= cfg["shortlist_min"]
+            short = score >= cfg["shortlist_min"] and not excluded
             dest, status = ("shortlist", "shortlisted") if short else ("inbox", "new")
         if fm.get("status") in ("picked", "passed", "applied"):
             status = fm["status"]  # the applicant's decision stays
         upd = {"score": "" if score is None else score, "reasons": json.dumps(reasons), "stretch": str(bool(j.get("stretch"))).lower(),
                "technologies": json.dumps(j.get("technologies") or []), "certifications": json.dumps(j.get("certifications") or []),
                "criteria_v": cfg["_v"], "status": status}
+        if not gates:
+            upd["summary"] = json.dumps(j["summary"].strip(), ensure_ascii=False)
         done.append((j["key"], fm, score, gates, reasons, path, dest, m, text, upd))
     if not a.dry_run:
         for key, fm, score, gates, reasons, path, dest, m, text, upd in done:
@@ -340,7 +379,7 @@ def cmd_apply(a):
             ledger.update_line(a.vault, key, {"score": score, "reasons": reasons, "criteria_v": cfg["_v"]})
     counts = {}
     for _, _, score, gates, *_ in done:
-        b = "gated" if gates else band_name(score, cfg)
+        b = "gated" if gates else "excluded" if any(c.startswith("excl:") for c in reasons) else band_name(score, cfg)
         counts[b] = counts.get(b, 0) + 1
     print(("dry run: " if a.dry_run else "") + f"ranked {len(done)}, rejected {len(rejects)}; " +
           ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
@@ -355,6 +394,31 @@ def cmd_apply(a):
     sys.exit(2 if rejects else 0)
 
 
+def cmd_reinstate(a):
+    notes = find_notes(a.vault)
+    state = {d["key"]: d for _, _, d in ledger.read_ledger(Path(a.vault))}
+    keys = [k for k in a.keys.split(",") if k]
+    for k in keys:  # check everything before writing anything
+        if k not in notes or k not in state:
+            sys.exit(f"key {k} has no note and ledger line")
+        if not any(c.startswith("excl:") for c in state[k].get("reasons") or []):
+            sys.exit(f"key {k} is not Excluded")
+        if state[k].get("decision"):
+            sys.exit(f"key {k} already has the decision {state[k]['decision']}")
+    for k in keys:
+        path = notes[k]
+        text, m, fm = read_note(path)
+        reasons = [("override:" + c[5:]) if c.startswith("excl:") else c for c in state[k]["reasons"]]
+        upd = {"reasons": json.dumps(reasons), "status": "shortlisted"}
+        target = Path(a.vault) / "postings" / "shortlist" / path.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("---\n" + set_fm(m.group(1), upd) + "\n---\n" + text[m.end():])
+        if target != path:
+            path.unlink()
+        ledger.update_line(a.vault, k, {"reasons": reasons})
+    print(f"reinstated {len(keys)}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -366,8 +430,11 @@ def main():
     p.add_argument("--vault", required=True)
     p.add_argument("--input", required=True)
     p.add_argument("--dry-run", action="store_true")
+    r = sub.add_parser("reinstate")
+    r.add_argument("--vault", required=True)
+    r.add_argument("--keys", required=True)
     a = ap.parse_args()
-    (cmd_queue if a.cmd == "queue" else cmd_apply)(a)
+    {"queue": cmd_queue, "apply": cmd_apply, "reinstate": cmd_reinstate}[a.cmd](a)
 
 
 if __name__ == "__main__":

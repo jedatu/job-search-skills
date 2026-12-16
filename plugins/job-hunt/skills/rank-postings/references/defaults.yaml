@@ -11,13 +11,16 @@ bands:                 # lower bound of each band, for reading only
   moderate: 45
   weak: 30
 shortlist_min: 60      # score at or above this moves the note to postings/shortlist/
-pay:                   # pay can only raise a score
+pay:                   # pay never lowers a score; a band under the floor marks the posting Excluded
   bonus_at_target: 5   # band top reaches salary.target_ask
   bonus_at_threshold: 3  # band top reaches salary.threshold
+  floor: 0             # annual USD; band top below it adds excl:pay, a band that straddles adds pay:straddles_floor. 0 turns it off
 location:              # points added after weighting; relocation lowers, never fails
   remote: 0
   home_hybrid: -3
   home_onsite: -6
   relocation: -15
+  relocation_preferred: -15  # relocation to a place named in preferred_places
+  preferred_places: []       # state codes ("OR") or city and state names ("Orlando"); the applicant's list goes in criteria.yaml
 company:               # needs profile/companies.yaml when the bonus is not 0
   non_tech_bonus: 0    # points for a company the profile marks non_tech; 0 turns it off

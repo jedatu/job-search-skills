@@ -28,7 +28,7 @@ DIRS = [
 ]
 REQUIRED = ["applicant.md", "career-narrative.md", "criteria.yaml", "searches.yaml",
             "portals.yaml", "resume-em.md", "bullet-bank.md", "summary-bank.md"]
-OPTIONAL = ["resume-ic.md", "career-index.md", "companies.yaml", "application-answers.md", "coaching-notes.md"]
+OPTIONAL = ["resume-ic.md", "career-index.md", "companies.yaml", "application-answers.md", "coaching-notes.md", "ranking-rubric.md"]
 PORTALS = {"greenhouse", "lever", "ashby", "ats_search", "aggregator", "indeed_connector"}
 PROVIDERS = {"jsearch", "jobspipe"}
 TODO = re.compile(r"\bTODO\b")

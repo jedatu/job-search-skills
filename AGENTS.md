@@ -42,6 +42,7 @@ README.md
 | `find-postings` | Runs every enabled portal through its translation step and the shared filter; writes run reports |
 | `ingest-postings` | The only writer of postings: schema check, key, ledger check, inbox notes |
 | `rank-postings` | Gates, 0 to 100 score, reason codes, stretch flag, requirements |
+| `keri-leads` | Reads new links from the shared Apple Note on the Mac, finds each employer posting, ingests and ranks it, clears the link |
 | `reconsider` | Re-scores passed postings from the ledger |
 | `tailor-resume` | Picks the EM or IC base, reorders, swaps bank bullets, light bold |
 | `cover-letter` | Drafts the letter and its reasoning file; applies coedits |
@@ -70,7 +71,7 @@ together.
 
 - `profile/`, the only folder that holds applicant facts: `applicant.md`, `career-narrative.md`,
   `career-index.md`, `resume-em.md`, `resume-ic.md`, `bullet-bank.md`, `summary-bank.md`,
-  `criteria.yaml`, `searches.yaml`, `portals.yaml`, `application-answers.md`
+  `criteria.yaml`, `ranking-rubric.md` (optional), `searches.yaml`, `portals.yaml`, `application-answers.md`
 - `postings/inbox/`, `postings/shortlist/`, `postings/ledger/YYYY-MM.jsonl`,
   `postings/runs/YYYY-MM.jsonl`. There is no full-text archive of postings.
 - `applications/<company>-<role>/` with `application.md`, `posting.md`, `resume.md`,
