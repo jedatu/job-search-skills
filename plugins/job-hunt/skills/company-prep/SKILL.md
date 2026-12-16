@@ -9,7 +9,7 @@ You research one company and connect the record to its work. `scripts/company_pr
 
 ## Inputs
 
-- Vault path and the application folder `applications/<company>-<role>/`. It must hold `posting.md` and `application.md`.
+- Vault path and the application folder `applications/YYYY-MM/<company>-<role>/`. It must hold `posting.md` and `application.md`.
 - Vault files: `profile/applicant.md`, `career-narrative.md`, `career-index.md`, and any story banks or soundbites in `prep-materials/`. If one is missing, say which and stop.
 - `references/guide.md`: file formats, where to look, what to leave out. Read it before the first build in a session.
 

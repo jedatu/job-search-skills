@@ -74,9 +74,10 @@ together.
   `criteria.yaml`, `ranking-rubric.md` (optional), `note-leads.yaml` (optional), `searches.yaml`, `portals.yaml`, `application-answers.md`
 - `postings/inbox/`, `postings/shortlist/`, `postings/ledger/YYYY-MM.jsonl`,
   `postings/runs/YYYY-MM.jsonl`. There is no full-text archive of postings.
-- `applications/<company>-<role>/` with `application.md`, `posting.md`, `resume.md`,
+- `applications/YYYY-MM/<company>-<role>/` with `application.md`, `posting.md`, `resume.md`,
   `cover-letter.md`, `cover-letter-reasoning.md`, `contact.md`, and when an interview comes up
   `company-cheat-sheet.md` and `talking-points.md`
+- `YYYY-MM` is the month the packet was created. The folder never moves, so status changes never rename a path. Pending and archived are views in the dashboard, not folders.
 - `reviews/YYYY-MM-DD.md`
 - `prep-materials/`, `linkedin/`, `communication/`, `tracking/mail-checks/`
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Inputs and checks for interview prep files. Standard library only.
 
-  company_prep.py inputs --vault V --app applications/<company>-<role>
-  company_prep.py check  --vault V --app applications/<company>-<role>
+  company_prep.py inputs --vault V --app applications/YYYY-MM/<company>-<role>
+  company_prep.py check  --vault V --app applications/YYYY-MM/<company>-<role>
 
 inputs lists what exists for the application and which story files the vault holds.
 check reads company-cheat-sheet.md and talking-points.md in the application folder, plus

@@ -9,7 +9,7 @@ You choose. `scripts/tailor_resume.py` writes the file, so every sentence and bu
 
 ## Inputs
 
-- Vault path and the posting: `applications/<company>-<role>/posting.md`, or the inbox or shortlist note. Read its requirements first.
+- Vault path and the posting: `applications/YYYY-MM/<company>-<role>/posting.md`, or the inbox or shortlist note. Read its requirements first.
 - Vault files: both bases, both banks, `profile/applicant.md`, `profile/career-index.md`. If `resume-ic.md` is missing and the posting needs the IC base, say so and stop.
 - The check-resume skill, in this plugin.
 
@@ -19,7 +19,7 @@ You choose. `scripts/tailor_resume.py` writes the file, so every sentence and bu
 2. **Read the posting** for what it screens for: scope, stack, domain, hands-on level. Pick at most five themes.
 3. **See the base and the bank.** `python3 scripts/tailor_resume.py inventory --vault <vault> --base em|ic` lists each bullet and summary sentence with its ID and use number. `python3 scripts/tailor_resume.py bank --vault <vault> --match <word>` lists every wording of an ID, with its use and the pairing rules.
 4. **Write the plan** (`references/plan.md` has the format and the selection rules). Reorder so the strongest match leads. Swap in an alternate wording only when its use fits the posting. Keep each job's bullets under its own title. Fortune Brands bullets stay under the title the bank lists them in.
-5. **Build:** `python3 scripts/tailor_resume.py build --vault <vault> --plan <plan.json> --out applications/<company>-<role>/resume.md`. The script runs check-resume. Exit 1 lists each failure. Fix the plan, not the output.
+5. **Build:** `python3 scripts/tailor_resume.py build --vault <vault> --plan <plan.json> --out applications/YYYY-MM/<company>-<role>/resume.md`. The script runs check-resume. Exit 1 lists each failure. Fix the plan, not the output.
 6. **Page length.** Two pages. The build prints a word count. The base for the same track is the guide. If it is longer, drop the weakest bullets, never shorten wording. After build-pdf exists, render and let check-resume count pages.
 7. **Show the changes from the base in a table:** before, after, reason. Name the header title, the base and every swapped or dropped bullet.
 8. Run the `no-ai-tells` pass on any new text. New wording is never written here. If the posting needs a sentence the banks lack, propose it in chat, get approval, add it to a bank (ask first), then rebuild.

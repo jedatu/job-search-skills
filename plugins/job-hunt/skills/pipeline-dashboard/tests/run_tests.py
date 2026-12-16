@@ -71,11 +71,11 @@ class T(unittest.TestCase):
         self.assertIn("missing vault folder", r.stderr)
 
     def test_counts(self):
-        a = self.vault / "applications" / "acme-robotics-staff-engineer" / "application.md"
+        a = self.vault / "applications" / "2026-12" / "acme-robotics-staff-engineer" / "application.md"
         a.write_text(a.read_text().replace("applied: \n", "applied: 2026-12-16\n").replace("status: ready", "status: applied"))
-        pn = self.vault / "applications" / "northwind-freight-staff-engineer" / "posting.md"
+        pn = self.vault / "applications" / "2026-12" / "northwind-freight-staff-engineer" / "posting.md"
         pn.write_text(pn.read_text().replace("title: Staff Engineer\n", "title: Staff Engineer\nfound: 2026-12-10\nurl: \"https://boards.example.com/northwind/1\"\n", 1))
-        screen = self.vault / "applications" / "globex-labs-platform-lead" / "application.md"
+        screen = self.vault / "applications" / "2026-12" / "globex-labs-platform-lead" / "application.md"
         screen.write_text(screen.read_text().replace("status: applied", "status: screening").replace("next_step_date:", "next_step_date: 2026-12-15"))
         (self.vault / "postings" / "shortlist").mkdir(parents=True)
         (self.vault / "postings" / "shortlist" / "a.md").write_text(NOTE.format(key="k1"))
@@ -94,9 +94,9 @@ class T(unittest.TestCase):
         self.assertEqual(d["funnel"][1]["n"], 1)
         self.assertEqual(d["funnel"][2]["n"], sum(1 for x in d["applications"] if x["applied"]))
         ages = {t["folder"]: t["posting_age"] for t in d["todos"]}
-        self.assertEqual(ages["northwind-freight-staff-engineer"], 6)  # found 2026-12-10, built 2026-12-16
+        self.assertEqual(ages["2026-12/northwind-freight-staff-engineer"], 6)  # found 2026-12-10, built 2026-12-16
         urls = {t["folder"]: t["url"] for t in d["todos"]}
-        self.assertEqual(urls["northwind-freight-staff-engineer"], "https://boards.example.com/northwind/1")
+        self.assertEqual(urls["2026-12/northwind-freight-staff-engineer"], "https://boards.example.com/northwind/1")
         known = [t["posting_age"] for t in d["todos"] if t["posting_age"] is not None]
         self.assertEqual(known, sorted(known))  # youngest posting first
         self.assertIsNone(d["todos"][-1]["posting_age"]) if any(t["posting_age"] is None for t in d["todos"]) else None
@@ -139,11 +139,11 @@ class T(unittest.TestCase):
     def test_weeks_run_sunday_to_saturday(self):
         for name, day in (("acme-robotics-staff-engineer", "2026-12-06"), ("northwind-freight-staff-engineer", "2026-12-12"),
                           ("acme-robotics-engineering-manager", "2026-12-13")):
-            a = self.vault / "applications" / name / "application.md"
+            a = self.vault / "applications" / "2026-12" / name / "application.md"
             t = a.read_text()
             t = re.sub(r"^applied:.*$", f"applied: {day}", t, flags=re.M)
             a.write_text(t)
-        shutil.rmtree(self.vault / "applications" / "globex-labs-platform-lead")
+        shutil.rmtree(self.vault / "applications" / "2026-12" / "globex-labs-platform-lead")
         r, _, js = self.build("2026-12-20")
         self.assertEqual(r.returncode, 0, r.stderr)
         w = json.loads(js.read_text())["weeks"]
@@ -151,7 +151,7 @@ class T(unittest.TestCase):
                          [("2026-12-20", "2026-12-26", 0), ("2026-12-13", "2026-12-19", 1), ("2026-12-06", "2026-12-12", 2)])
 
     def test_data_is_escaped(self):
-        a = self.vault / "applications" / "acme-robotics-staff-engineer" / "application.md"
+        a = self.vault / "applications" / "2026-12" / "acme-robotics-staff-engineer" / "application.md"
         a.write_text(a.read_text().replace("role: Staff Engineer", 'role: "</script><b>x"'))
         r, out, _ = self.build()
         self.assertEqual(r.returncode, 0, r.stderr)

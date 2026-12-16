@@ -18,7 +18,7 @@ class T(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.vault = self.tmp / "vault"
         shutil.copytree(VAULT_SRC, self.vault)
-        self.app = self.vault / "applications" / "acme-robotics-engineering-manager"
+        self.app = self.vault / "applications" / "2026-12" / "acme-robotics-engineering-manager"
         subprocess.run([sys.executable, str(TAILOR), "build", "--vault", str(self.vault), "--plan", "/dev/stdin",
                         "--out", str(self.app / "resume.md")], input='{"base":"em"}', text=True, capture_output=True, check=True)
         (self.app / "cover-letter.md").write_text("Dear Team,\n\nOpening **line** here.\n\n- One.\n- Two.\n\nThanks,\nCasey Example\n")
