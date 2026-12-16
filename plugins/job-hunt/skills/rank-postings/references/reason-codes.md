@@ -19,6 +19,8 @@ Set by the agent in a judgment line:
 | `align:track` | Fits the EM or IC track well |
 | `align:domain` | In-scope domain match |
 | `track:mismatch` | Title or duties belong to neither track |
+| `excl:stack` | The role's main work is a stack the rubric rules out (primary language, embedded or firmware, Kubernetes as the main work). Keeps the score, marks the posting Excluded, never shortlisted |
+| `excl:language` | The posting needs a language the applicant lacks. Same treatment as `excl:stack` |
 | `culture:signal` | A culture sign worth noting, good or bad, said in the note |
 
 Set by the script, never by the agent:
@@ -28,5 +30,9 @@ Set by the script, never by the agent:
 | `gate:title_dropped` | Title matches `titles_drop` in `searches.yaml` |
 | `gate:keyword` | A `keywords.exclude` word is in the title or text |
 | `loc:relocation`, `loc:home_hybrid`, `loc:home_onsite`, `loc:unverified` | Location adjustment applied; `unverified` means country could not be read |
+| `excl:pay` | Band top is below `pay.floor`. Keeps the score, marks the posting Excluded, never shortlisted |
+| `pay:straddles_floor` | The band starts below `pay.floor` and reaches it or more. A flag only |
+| `override:<rule>` | Written by `rank_postings.py reinstate` in place of `excl:<rule>` after the applicant agreed to reconsider an Excluded posting |
+| `loc:relocation_preferred` | Relocation to a place in `location.preferred_places`, with its own smaller cost |
 | `pay:above_target`, `pay:at_threshold`, `pay:band_short` | Band top against `salary.target_ask` and `salary.threshold`; `band_short` has no penalty and is a signal only |
 | `company:non_tech`, `company:unclassified` | Company type from `profile/companies.yaml`; `non_tech` adds the bonus, `unclassified` adds nothing and is listed for research |

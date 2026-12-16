@@ -22,11 +22,13 @@ Builds one self-contained HTML page from the vault and publishes it as the artif
 
 ## What the page shows
 
-The page is light by default with a Light and Dark switch in the header; the choice is remembered per device and the system setting is ignored. Reasons show as emoji plus short text, ❌ for a skill gap and ✅ for a strong stack. Four tabs: Today (target, to-dos), Leads, Applications (by week, then the list), Insights (funnel, requirements and gaps, reason codes, run health). The URL hash `#view-<tab>` opens a tab.
+The page is light by default with a Light and Dark switch in the header; the choice is remembered per device and the system setting is ignored. Reasons show as emoji plus short text, ❌ for a skill gap and ✅ for a strong stack. Five tabs: Today (target, to-dos), Leads, Excluded, Applications (by week, then the list), Insights (funnel, requirements and gaps, reason codes, run health). The URL hash `#view-<tab>` opens a tab.
 
 Today against target, funnel, applied by week (Sunday to Saturday), leads to pick (shortlisted postings with no decision, best score first, with Pick and Pass buttons that copy a request), to-dos, applications list, requirements and gaps, run health, and the top reason codes with pick rate by score band. Definitions are in `references/definitions.md`. Read it before changing a number.
 
 ## Buttons
+
+The Reconsider button on the Excluded tab copies "Reconsider excluded posting <key> ...: move it to the shortlist." Handle it with `rank_postings.py reinstate --vault <vault> --keys <key>`, rebuild the dashboard and republish.
 
 To-dos for a ready packet have a Discard button. It copies "Discard the packet for applications/<folder>: I am not applying." Handle that request with `track-application discard`, rebuild the dashboard, and republish.
 

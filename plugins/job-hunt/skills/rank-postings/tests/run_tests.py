@@ -39,7 +39,9 @@ class T(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return {j["title"] + "|" + j["location"]: j for j in map(json.loads, r.stdout.splitlines())}
 
-    def apply(self, judgments):
+    def apply(self, judgments, summary=True):
+        if summary:  # most tests are not about the summary
+            judgments = [{"summary": "Remote US. FIT: stack. GAP: none.", **j} if not j.get("gates") else j for j in judgments]
         f = self.tmp / "j.jsonl"
         f.write_text("\n".join(json.dumps(j) for j in judgments) + "\n")
         return self.run_rank("apply", "--input", str(f))
@@ -59,6 +61,76 @@ class T(unittest.TestCase):
         self.assertEqual(self.ledger(j["key"])["criteria_v"], None)
         r = self.apply([{"key": j["key"], "gates": ["gate:out_of_scope"]}])
         self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_summary_required_and_limited(self):
+        self.ingest([P(1)])
+        j = next(iter(self.queue().values()))
+        r = self.apply([{"key": j["key"], "dims": DIMS(80), "reasons": ["align:track"]}], summary=False)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("summary is required", r.stderr)
+        r = self.apply([{"key": j["key"], "dims": DIMS(80), "reasons": ["align:track"], "summary": " ".join(["word"] * 31)}])
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("limit 30", r.stderr)
+        r = self.apply([{"key": j["key"], "dims": DIMS(80), "reasons": ["align:track"], "summary": "Remote US. FIT: a, b. GAP: c."}])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('summary: "Remote US. FIT: a, b. GAP: c."', next((self.vault / "postings/shortlist").glob("*.md")).read_text())
+
+    def set_overrides(self, text):
+        crit = self.vault / "profile/criteria.yaml"
+        crit.write_text(crit.read_text().replace("scoring_overrides: {}", "scoring_overrides: " + text))
+
+    def test_pay_floor_excludes_and_scores(self):
+        self.set_overrides("{pay: {floor: 130000}}")
+        self.ingest([P(1, salary="$100K – $120K"), P(2, title="Principal Engineer", salary="$110K – $150K"),
+                     P(3, title="Senior Engineer", salary="$140K – $160K")])
+        q = self.queue()
+        ks = {t.split("|")[0]: j["key"] for t, j in q.items()}
+        self.apply([{"key": k, "dims": DIMS(80), "reasons": ["align:track"]} for k in ks.values()])
+        low, mid, ok = (self.ledger(ks[t]) for t in ("Staff Engineer", "Principal Engineer", "Senior Engineer"))
+        self.assertEqual(low["score"], 80)  # scored, never lowered
+        self.assertIn("excl:pay", low["reasons"])
+        self.assertNotIn("excl:pay", mid["reasons"])
+        self.assertIn("pay:straddles_floor", mid["reasons"])
+        self.assertNotIn("pay:straddles_floor", ok["reasons"])
+        short = [p.read_text() for p in (self.vault / "postings/shortlist").glob("*.md")]
+        self.assertEqual(len(short), 2)  # the excluded posting stays in the inbox
+        inbox = next((self.vault / "postings/inbox").glob("*.md")).read_text()
+        self.assertIn("score: 80", inbox)
+        self.assertIn("status: new", inbox)
+
+    def test_agent_exclusion_keeps_score_not_shortlisted(self):
+        self.ingest([P(1)])
+        j = next(iter(self.queue().values()))
+        r = self.apply([{"key": j["key"], "dims": DIMS(90), "reasons": ["excl:stack", "align:track"]}])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.ledger(j["key"])["score"], 90)
+        self.assertFalse(list((self.vault / "postings/shortlist").glob("*.md")))
+        self.assertIn("excluded 1", r.stdout)
+        self.assertEqual(self.apply([{"key": j["key"], "dims": DIMS(90), "reasons": ["excl:made_up"]}]).returncode, 2)
+
+    def test_reinstate_excluded(self):
+        self.ingest([P(1)])
+        j = next(iter(self.queue().values()))
+        self.apply([{"key": j["key"], "dims": DIMS(90), "reasons": ["excl:stack", "align:track"]}])
+        r = self.run_rank("reinstate", "--keys", j["key"])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        led = self.ledger(j["key"])
+        self.assertIn("override:stack", led["reasons"])
+        self.assertNotIn("excl:stack", led["reasons"])
+        self.assertTrue(list((self.vault / "postings/shortlist").glob("*.md")))
+        self.assertNotEqual(self.run_rank("reinstate", "--keys", j["key"]).returncode, 0)  # no longer Excluded
+
+    def test_preferred_relocation_costs_less(self):
+        self.set_overrides("{location: {relocation_preferred: -5, preferred_places: [OR, Orlando]}}")
+        self.ingest([P(1, location="Portland, OR - Hybrid"), P(2, location="Orlando, FL - Hybrid"), P(3, location="Austin, TX - Hybrid"),
+                     P(4, location="Moore, OK - Hybrid")])
+        q = self.queue()
+        self.apply([{"key": j["key"], "dims": DIMS(80), "reasons": ["align:track"]} for j in q.values()])
+        got = {t.split("|")[1]: self.ledger(j["key"]) for t, j in q.items()}
+        self.assertEqual(got["Portland, OR - Hybrid"]["score"], 75)
+        self.assertIn("loc:relocation_preferred", got["Orlando, FL - Hybrid"]["reasons"])
+        self.assertEqual(got["Austin, TX - Hybrid"]["score"], 65)
+        self.assertEqual(got["Moore, OK - Hybrid"]["score"], 65)  # "OR" must not match inside other words or states
 
     def test_location_classes(self):
         c = rp.classify_location

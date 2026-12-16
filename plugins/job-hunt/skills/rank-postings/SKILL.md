@@ -10,6 +10,7 @@ Scores postings that `ingest-postings` wrote. Judgment (the four dimensions) com
 ## Inputs
 
 - Vault path. Profile files: `applicant.md`, `career-index.md` and the sections of `career-narrative.md` the posting touches, `resume-em.md`, `resume-ic.md`, `criteria.yaml`, `searches.yaml`, and `companies.yaml` when `scoring_overrides.company.non_tech_bonus` is above 0.
+- `profile/ranking-rubric.md` when it exists: the applicant's scoring guide. Read it with the profile. Its Technical, Experience, Career and Behavioral anchors set the `technical`, `experience`, `alignment` and `culture` scores (Career is `alignment`, Behavioral is `culture`), and its Excluded rules decide the `excl:` codes below. When the rubric exists, `culture` is the Behavioral score and may use what the posting says about the work itself, not only its culture text.
 - Defaults: `references/defaults.yaml`. `criteria.yaml` `scoring_overrides` merges over them.
 - Reason codes: `references/reason-codes.md`.
 
@@ -24,18 +25,22 @@ Scores postings that `ingest-postings` wrote. Judgment (the four dimensions) com
      - `experience`: level and years asked, and people-management years required against the applicant's management tenure in the narrative. Never claim more than the narrative marks Locked.
      - `alignment`: EM or IC track fit and in-scope domains. Staff and Lead IC titles are realistic mainly at non-tech companies, so score them with that in mind at tech companies. Senior Software Engineer is in scope.
      - `culture`: from the posting text only. 50 when it says nothing. Do not browse the web to rank.
+   - `excl:stack` or `excl:language` in `reasons` when the rubric's Excluded rules apply (primary stack ruled out, language the applicant lacks). Still give `dims`: an Excluded posting keeps its score. The script adds `excl:pay` when the whole posted band is under `pay.floor`.
+   - `summary`: 30 words or fewer, shaped `Location. FIT: a, b. GAP: c, d.` Required for every ungated posting; the script rejects it otherwise. Never list two sides of one trait as both a fit and a gap. For a remote role that names states, say whether Michigan is allowed.
    - `stretch: true` when the level or a requirement is above the record but the posting is worth a try.
    - `technologies` and `certifications`: what the posting requires, as named in it.
    - `reasons`: at least one agent code for every ungated posting, such as `skills:strong`, `skills:missing:<tech>`, `align:track`, `align:domain`, `exp:level`. The script rejects an ungated line with none, because the dashboard shows these as the posting's Why. Fill `technologies` too.
    - Pay is not a dimension. Never put pay or relocation in `reasons`; the script does.
 4. `python3 scripts/rank_postings.py apply --vault <vault> --input <work>/judgments.jsonl --dry-run`, read the counts, then the same without `--dry-run`. Exit 2 means some lines were rejected; fix them and apply again. Valid lines are already written.
-5. The script writes, per posting: `score`, `reasons`, `stretch`, `technologies`, `certifications`, `criteria_v` and `status` in the note, and the same score, reasons and `criteria_v` on the ledger line through `ledger.py`. A score at or above `shortlist_min` (default 60) moves the note from `postings/inbox/` to `postings/shortlist/` with `status: shortlisted`. Gated postings stay in the inbox with no score.
+5. The script writes, per posting: `score`, `reasons`, `stretch`, `technologies`, `certifications`, `criteria_v` and `status` in the note, and the same score, reasons and `criteria_v` on the ledger line through `ledger.py`. Also `summary`. A score at or above `shortlist_min` (default 60) moves the note from `postings/inbox/` to `postings/shortlist/` with `status: shortlisted`, unless the posting is Excluded: a note with any `excl:` reason stays in the inbox with its score and shows on the dashboard Excluded tab. Gated postings stay in the inbox with no score.
+   - To bring an Excluded posting back after the applicant agrees, run `rank_postings.py reinstate --vault <vault> --keys a,b`. It turns `excl:<rule>` into `override:<rule>`, moves the note to the shortlist and keeps the score. A later `--stale` re-rank would exclude it again, so say so.
 6. Show the applicant the top of the shortlist, the gate counts, and anything stretch. Say which postings sit in the Strong band (75+). Rebuild the dashboard when `pipeline-dashboard` exists.
 
 ## Rules
 
-- Pay can only raise a score. A band top at or above `salary.target_ask` adds 5 points, at or above `salary.threshold` adds 3. No band, no change. `pay:band_short` is a signal, not a penalty.
-- Location orders by the profile's list. Remote in the US costs nothing, home-city hybrid or on-site costs a few points, relocation costs 15 points and never fails a posting. Relocation is for a high match only, so a relocation posting rarely reaches the shortlist.
+- Pay never lowers a score. A band whose top is under `pay.floor` marks the posting Excluded without changing its score; a band that starts under it and reaches it adds `pay:straddles_floor`, a flag only.
+- A band top at or above `salary.target_ask` adds 5 points, at or above `salary.threshold` adds 3. No band, no change. `pay:band_short` is a signal, not a penalty.
+- Location orders by the profile's list. Remote in the US costs nothing, home-city hybrid or on-site costs a few points, relocation costs 15 points, or `location.relocation_preferred` when the place is in `location.preferred_places`, and never fails a posting. Relocation is for a high match only, so a relocation posting rarely reaches the shortlist.
 - Company type: when `non_tech_bonus` is above 0, a company marked `non_tech` in `profile/companies.yaml` adds that many points to every posting it has. Format: `companies: {<name>: {type: tech|non_tech, reason: "...", date: YYYY-MM-DD}}`. `apply` lists companies not in the file. Research each one before adding it: does it make its money from software or tech itself, or from a regulated or physical business (retail, healthcare, insurance carrier, bank, manufacturer)? A software company serving such an industry is tech unless it carries the regulated business itself. Headquarters in a tech hub is a hint, not a test. Cite what you found in `reason`. When unsure, ask the applicant and add nothing. The applicant may override any entry. Adding entries to `profile/` needs the applicant's agreement.
 - The walk-away figure never appears in any file this skill writes.
 - Applicant decisions (`picked`, `passed`, `applied`) are never overwritten.

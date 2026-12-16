@@ -80,6 +80,7 @@ def note_text(p, key, found):
         f"technologies: {ql(p.get('technologies') or [])}",
         f"certifications: {ql(p.get('certifications') or [])}",
         "criteria_v:",
+        'summary: ""',
         "---",
     ]
     return "\n".join(head) + "\n" + p["text"].strip() + "\n"

@@ -37,7 +37,7 @@ a{color:var(--acc)}.head{display:flex;justify-content:space-between;align-items:
 <div class="head"><h1>Job search dashboard</h1><button id="theme" type="button" aria-label="Switch between light and dark"></button></div>
 <div class="mut" id="built"></div>
 
-<nav class="tabs" role="tablist" id="tabs"><button role="tab" id="tab-today" data-tab="today" aria-controls="panel-today">Today<span class="cnt" id="cnt-today"></span></button><button role="tab" id="tab-leads" data-tab="leads" aria-controls="panel-leads">Leads<span class="cnt" id="cnt-leads"></span></button><button role="tab" id="tab-applications" data-tab="applications" aria-controls="panel-applications">Applications<span class="cnt" id="cnt-applications"></span></button><button role="tab" id="tab-insights" data-tab="insights" aria-controls="panel-insights">Insights<span class="cnt" id="cnt-insights"></span></button></nav>
+<nav class="tabs" role="tablist" id="tabs"><button role="tab" id="tab-today" data-tab="today" aria-controls="panel-today">Today<span class="cnt" id="cnt-today"></span></button><button role="tab" id="tab-leads" data-tab="leads" aria-controls="panel-leads">Leads<span class="cnt" id="cnt-leads"></span></button><button role="tab" id="tab-excluded" data-tab="excluded" aria-controls="panel-excluded">Excluded<span class="cnt" id="cnt-excluded"></span></button><button role="tab" id="tab-applications" data-tab="applications" aria-controls="panel-applications">Applications<span class="cnt" id="cnt-applications"></span></button><button role="tab" id="tab-insights" data-tab="insights" aria-controls="panel-insights">Insights<span class="cnt" id="cnt-insights"></span></button></nav>
 <section class="panel" role="tabpanel" id="panel-today" aria-labelledby="tab-today" hidden>
 <h2>Today against target</h2>
 <div class="grid" id="today"></div>
@@ -50,7 +50,13 @@ a{color:var(--acc)}.head{display:flex;justify-content:space-between;align-items:
 <h2>Leads to pick</h2>
 <div class="mut" id="leadnote"></div>
 <div class="tbl"><table id="leads"><thead><tr><th>Score</th><th>Company</th><th>Title</th><th>Location</th><th>Pay</th><th>Why</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
-<div class="mut" id="legend">✅ strong skills · ❌ skill gap · 🎯 fit · 💰 pay · 🏭 company · 🧳 level · 📍 location · 🗣 culture · 🚧 track · 🌈 stretch. Hover a reason for its code.</div>
+<div class="mut" id="legend">✅ strong skills · ❌ skill gap · 🎯 fit · 💰 pay · 🏭 company · 🧳 level · 📍 location · 🗣 culture · 🚧 track · 🌈 stretch · ⛔ excluded. Hover a reason for its code.</div>
+
+</section>
+<section class="panel" role="tabpanel" id="panel-excluded" aria-labelledby="tab-excluded" hidden>
+<h2>Excluded</h2>
+<div class="mut" id="exnote"></div>
+<div class="tbl"><table id="excl"><thead><tr><th>Score</th><th>Company</th><th>Title</th><th>Location</th><th>Pay</th><th>Why excluded</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
 
 </section>
 <section class="panel" role="tabpanel" id="panel-applications" aria-labelledby="tab-applications" hidden>
@@ -93,7 +99,7 @@ async function copy(text){
   catch(e){const ta=el('textarea',{style:'position:fixed;opacity:0'});ta.value=text;document.body.append(ta);ta.select();
     let ok=false;try{ok=document.execCommand('copy');}catch(_){}ta.remove();toast(ok?'Copied. Paste it into the Project chat.':'Copy failed. Request: '+text);}
 }
-const ICON={align:'🎯',pay:'💰',company:'🏭',exp:'🧳',loc:'📍',culture:'🗣',track:'🚧',gate:'🚫'};
+const ICON={excl:'⛔',override:'↩️',align:'🎯',pay:'💰',company:'🏭',exp:'🧳',loc:'📍',culture:'🗣',track:'🚧',gate:'🚫'};
 function reasonText(code){
   const parts=code.split(':'), pre=parts[0], rest=parts.slice(1).join(':').replace(/_/g,' ');
   if(pre==='skills'&&parts[1]==='missing')return parts.length>2?'❌ '+parts.slice(2).join(':'):'❌ missing skills';
@@ -121,9 +127,18 @@ const lt = document.querySelector('#leads tbody');
 for (const x of LN) {
   const link = /^https:\/\//.test(x.url) ? el('a',{href:x.url,target:'_blank',rel:'noopener'},x.title) : x.title;
   lt.append(el('tr',null,el('td',null,el('b',null,x.score),null),el('td',null,x.company),el('td',null,link),el('td',{class:'mut'},x.location),el('td',{class:'mut'},x.salary),
-    el('td',{class:'why'},...(x.stretch?[el('span',{title:'stretch'},'🌈'),x.reasons.length?' · ':'']:[]),...reasonSpans(x.reasons)),
+    el('td',{class:'why'},x.summary?el('div',null,x.summary):null,el('div',{class:'mut'},...(x.stretch?[el('span',{title:'stretch'},'🌈'),x.reasons.length?' · ':'']:[]),...reasonSpans(x.reasons))),
     el('td',null,el('button',{on:{click:()=>copy('Pick posting '+x.key+' ('+x.company+', '+x.title+'): create its application packet.')}},'Pick'),' ',
       el('button',{on:{click:()=>copy('Pass on posting '+x.key+' ('+x.company+', '+x.title+').')}},'Pass'))));
+}
+const EX = D.excluded;
+$('exnote').textContent = EX.length ? EX.length + ' scored postings that failed a hard rule (pay floor, stack or language). They are never shortlisted. Reconsider copies a request to paste into the Project chat; that moves one to the shortlist.' : 'Nothing excluded.';
+const et = document.querySelector('#excl tbody');
+for (const x of EX) {
+  const link = /^https:\/\//.test(x.url) ? el('a',{href:x.url,target:'_blank',rel:'noopener'},x.title) : x.title;
+  et.append(el('tr',null,el('td',null,el('b',null,x.score)),el('td',null,x.company),el('td',null,link),el('td',{class:'mut'},x.location),el('td',{class:'mut'},x.salary),
+    el('td',{class:'why'},x.summary?el('div',null,x.summary):null,el('div',{class:'mut'},...reasonSpans(x.reasons))),
+    el('td',null,el('button',{on:{click:()=>copy('Reconsider excluded posting '+x.key+' ('+x.company+', '+x.title+'): move it to the shortlist.')}},'Reconsider'))));
 }
 function discardBtn(x){
   if (x.kind!=='send' && x.kind!=='packet') return null;
@@ -183,7 +198,7 @@ else {
     for(const p of H.problems)c.append(el('div',null,p.portal+' · '+p.query+' · '+p.stop_reason)); $('runs').append(c);}
 }
 
-const COUNTS={today:D.todos.length,leads:D.leads.length,applications:D.counts.applications,insights:''};
+const COUNTS={today:D.todos.length,leads:D.leads.length,excluded:D.excluded.length,applications:D.counts.applications,insights:''};
 for(const k in COUNTS){const c=$('cnt-'+k);if(c&&COUNTS[k]!=='')c.textContent=COUNTS[k];}
 function showTab(name){
   if(!document.getElementById('panel-'+name))name='today';

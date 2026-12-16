@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Offline tests against examples/vault with a fictional note. Run: python3 -I tests/run_tests.py (from the skill folder)."""
+import json, shutil, subprocess, sys, tempfile, unittest
+from pathlib import Path
+
+SKILL = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SKILL.parent / "ingest-postings" / "scripts"))
+import ledger  # noqa: E402
+
+VAULT_SRC = SKILL.parents[3] / "examples" / "vault"
+SCRIPT = SKILL / "scripts" / "keri_leads.py"
+TD = '<td valign="top"><div>{}</div></td>'
+BODY = ('<div>NEW</div>\n'
+        '<div><a href="https://boards.example.com/acme/jobs/1?utm_source=x">Acme</a></div>\n<div><br></div>\n'
+        '<div>https://boards.example.com/globex/jobs/2</div>\n<div><br></div>\n'
+        '<div>PROCESSED</div>'
+        '<table><tr>' + TD.format("Company") + TD.format("Rank") + '</tr>'
+        '<tr><td><div><a href="https://boards.example.com/acme/jobs/1">Acme</a></div></td>' + TD.format("70 Good") + '</tr>'
+        '<tr><td><div><a href="https://boards.example.com/old/jobs/9">Old</a></div></td>' + TD.format("50 Moderate") + '</tr></table>')
+
+
+class T(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.vault = self.tmp / "vault"
+        shutil.copytree(VAULT_SRC, self.vault)
+        (self.vault / "postings" / "ledger").mkdir(parents=True, exist_ok=True)
+        ledger.append_lines(self.vault, "2026-12", [{"key": "k1", "url": "https://boards.example.com/acme/jobs/1", "company": "Acme Robotics",
+                            "title": "Staff Engineer", "source": "greenhouse", "found": "2026-12-10", "score": 70, "reasons": [],
+                            "decision": None, "outcome": None, "criteria_v": 1}])
+        self.html = self.tmp / "note.html"
+        self.html.write_text(BODY)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def run_cli(self, *args):
+        return subprocess.run([sys.executable, "-I", str(SCRIPT), *args, "--vault", str(self.vault)], capture_output=True, text=True)
+
+    def test_check_flags_new_and_seen(self):
+        r = self.run_cli("check", "--html", str(self.html))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rows = [json.loads(x) for x in r.stdout.splitlines()]
+        self.assertEqual([(x["status"], x["url"].split("/")[-1].split("?")[0]) for x in rows], [("seen", "1"), ("new", "2")])
+        self.assertEqual(rows[0]["key"], "k1")  # tracking parameter stripped before the lookup
+        self.assertIn("new 1, seen 1", r.stderr)
+
+    def test_empty_new_is_quiet_success(self):
+        self.html.write_text(BODY.split("<div>PROCESSED</div>")[0].split("<div>NEW</div>")[0] + "<div>NEW</div>\n<div>PROCESSED</div>")
+        r = self.run_cli("check", "--html", str(self.html))
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+        self.assertIn("nothing under NEW", r.stderr)
+
+    def test_clear_needs_ledger_and_leaves_processed(self):
+        out = self.tmp / "out.html"
+        args = ("--html", str(self.html), "--out", str(out), "--backup-dir", str(self.tmp / "bk"))
+        r = self.run_cli("clear", "--frag", "globex/jobs/2", *args)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("not in the ledger", r.stderr)
+        self.assertFalse(out.exists())
+        r = self.run_cli("clear", "--frag", "acme/jobs/1", *args)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        new = out.read_text()
+        self.assertNotIn("acme/jobs/1?utm", new)
+        self.assertIn("globex/jobs/2", new)
+        self.assertEqual(new.split("<div>PROCESSED</div>")[1], BODY.split("<div>PROCESSED</div>")[1])
+        self.assertEqual(len(list((self.tmp / "bk").glob("*-before.html"))), 1)
+
+    def test_clear_ambiguous_fragment_refused(self):
+        r = self.run_cli("clear", "--frag", "boards.example.com", "--html", str(self.html), "--out", str(self.tmp / "o.html"),
+                         "--backup-dir", str(self.tmp / "bk"))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("expected 1", r.stderr)
+
+    def test_reconcile_lists_rows_missing_from_ledger(self):
+        r = self.run_cli("reconcile", "--html", str(self.html))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual([json.loads(x)["url"] for x in r.stdout.splitlines()], ["https://boards.example.com/old/jobs/9"])
+        self.assertIn("rows 2, not in the ledger 1", r.stderr)
+
+    def test_seen_by_company(self):
+        r = self.run_cli("seen", "--company", "acme robotics")
+        self.assertEqual(json.loads(r.stdout)["key"], "k1")
+
+    def test_real_note_needs_macos_or_html(self):
+        if sys.platform == "darwin":
+            self.skipTest("on macOS the real note would be read")
+        r = self.run_cli("check")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("macOS", r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
