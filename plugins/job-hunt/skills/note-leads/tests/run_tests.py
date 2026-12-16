@@ -8,7 +8,7 @@ sys.path.insert(0, str(SKILL.parent / "ingest-postings" / "scripts"))
 import ledger  # noqa: E402
 
 VAULT_SRC = SKILL.parents[3] / "examples" / "vault"
-SCRIPT = SKILL / "scripts" / "keri_leads.py"
+SCRIPT = SKILL / "scripts" / "note_leads.py"
 TD = '<td valign="top"><div>{}</div></td>'
 BODY = ('<div>NEW</div>\n'
         '<div><a href="https://boards.example.com/acme/jobs/1?utm_source=x">Acme</a></div>\n<div><br></div>\n'
@@ -81,6 +81,17 @@ class T(unittest.TestCase):
     def test_seen_by_company(self):
         r = self.run_cli("seen", "--company", "acme robotics")
         self.assertEqual(json.loads(r.stdout)["key"], "k1")
+
+    def test_note_name_comes_from_the_vault(self):
+        sys.path.insert(0, str(SKILL / "scripts"))
+        import note_leads
+        ns = type("A", (), {"note": None, "vault": str(self.vault)})
+        self.assertEqual(note_leads.note_name(ns), "Shared Job Leads")
+        (self.vault / "profile/note-leads.yaml").unlink()
+        with self.assertRaises(SystemExit) as e:
+            note_leads.note_name(ns)
+        self.assertIn("note-leads.yaml", str(e.exception))
+        self.assertEqual(note_leads.note_name(type("A", (), {"note": "Other", "vault": str(self.vault)})), "Other")
 
     def test_real_note_needs_macos_or_html(self):
         if sys.platform == "darwin":
