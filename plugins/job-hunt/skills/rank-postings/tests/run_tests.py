@@ -49,6 +49,17 @@ class T(unittest.TestCase):
                             str(self.vault), "--key", key], capture_output=True, text=True)
         return json.loads(r.stdout)
 
+    def test_ungated_judgment_needs_a_reason(self):
+        self.ingest([{"source": "greenhouse", "url": "https://boards.example.com/z/1", "company": "Zeta Co", "title": "Staff Engineer",
+                      "location": "Remote - US", "text": "Build things."}])
+        j = next(iter(self.queue().values()))
+        r = self.apply([{"key": j["key"], "dims": DIMS(80), "reasons": []}])
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("at least one code", r.stderr + r.stdout)
+        self.assertEqual(self.ledger(j["key"])["criteria_v"], None)
+        r = self.apply([{"key": j["key"], "gates": ["gate:out_of_scope"]}])
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_location_classes(self):
         c = rp.classify_location
         self.assertEqual(c("Remote - US")[:2], ("US", "remote"))
@@ -71,7 +82,7 @@ class T(unittest.TestCase):
         self.ingest([P(1, salary="$190K – $230K")])
         q = self.queue()
         j = q["Staff Engineer|Remote, US"]
-        r = self.apply([{"key": j["key"], "dims": DIMS(80), "stretch": False, "technologies": ["Python"]}])
+        r = self.apply([{"key": j["key"], "dims": DIMS(80), "reasons": ["align:track"], "stretch": False, "technologies": ["Python"]}])
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(list((self.vault / "postings/shortlist").glob("*.md")))
         self.assertFalse(list((self.vault / "postings/inbox").glob("*.md")))
@@ -88,7 +99,7 @@ class T(unittest.TestCase):
     def test_pay_only_raises(self):
         self.ingest([P(1, salary="$90K – $120K")])
         j = next(iter(self.queue().values()))
-        self.apply([{"key": j["key"], "dims": DIMS(70)}])
+        self.apply([{"key": j["key"], "dims": DIMS(70), "reasons": ["align:track"]}])
         led = self.ledger(j["key"])
         self.assertEqual(led["score"], 70)
         self.assertIn("pay:band_short", led["reasons"])
@@ -98,7 +109,7 @@ class T(unittest.TestCase):
         q = self.queue()
         for j in q.values():
             self.assertIn("gate:non_us", j["auto"]["gates"])
-        r = self.apply([{"key": j["key"], "dims": DIMS(95)} for j in q.values()])
+        r = self.apply([{"key": j["key"], "dims": DIMS(95), "reasons": ["align:track"]} for j in q.values()])
         self.assertEqual(r.returncode, 0, r.stderr)
         for j in q.values():
             led = self.ledger(j["key"])
@@ -111,7 +122,7 @@ class T(unittest.TestCase):
         self.ingest([P(1, location="Austin, TX - Hybrid"), P(2, location="Springfield, IL - Hybrid")])
         q = self.queue()
         a, b = q["Staff Engineer|Austin, TX - Hybrid"], q["Staff Engineer|Springfield, IL - Hybrid"]
-        self.apply([{"key": a["key"], "dims": DIMS(80)}, {"key": b["key"], "dims": DIMS(80)}])
+        self.apply([{"key": a["key"], "dims": DIMS(80), "reasons": ["align:track"]}, {"key": b["key"], "dims": DIMS(80), "reasons": ["align:track"]}])
         self.assertEqual(self.ledger(a["key"])["score"], 65)
         self.assertIn("loc:relocation", self.ledger(a["key"])["reasons"])
         self.assertEqual(self.ledger(b["key"])["score"], 77)
@@ -127,19 +138,19 @@ class T(unittest.TestCase):
         self.ingest([P(1)])
         j = next(iter(self.queue().values()))
         r = self.apply([{"key": j["key"], "dims": DIMS(60), "reasons": ["made:up"]},
-                        {"key": "nope", "dims": DIMS(60)},
+                        {"key": "nope", "dims": DIMS(60), "reasons": ["align:track"]},
                         {"key": j["key"], "dims": {"technical": 120}}])
         self.assertEqual(r.returncode, 2)
         self.assertIn("rejected 3", r.stdout)
         self.assertIsNone(self.ledger(j["key"])["score"])
-        r = self.apply([{"key": j["key"], "dims": DIMS(60)}])
+        r = self.apply([{"key": j["key"], "dims": DIMS(60), "reasons": ["align:track"]}])
         self.assertEqual(r.returncode, 0)
         self.assertEqual(self.ledger(j["key"])["score"], 60)
 
     def test_stale_requeue_and_applicant_status_kept(self):
         self.ingest([P(1)])
         j = next(iter(self.queue().values()))
-        self.apply([{"key": j["key"], "dims": DIMS(70)}])
+        self.apply([{"key": j["key"], "dims": DIMS(70), "reasons": ["align:track"]}])
         crit = self.vault / "profile/criteria.yaml"
         crit.write_text(crit.read_text().replace("criteria_v: 1", "criteria_v: 2"))
         self.assertEqual(self.queue(), {})
@@ -155,7 +166,7 @@ class T(unittest.TestCase):
         q = self.queue()
         self.assertEqual({j["company"]: j["auto"]["company_type"] for j in q.values()},
                          {"Acme Robotics": "non_tech", "Globex Labs": "unclassified"})
-        r = self.apply([{"key": j["key"], "dims": DIMS(60)} for j in q.values()])
+        r = self.apply([{"key": j["key"], "dims": DIMS(60), "reasons": ["align:track"]} for j in q.values()])
         self.assertIn("unclassified companies", r.stdout)
         self.assertIn("Globex Labs", r.stdout.split("unclassified companies")[1])
         by = {j["company"]: self.ledger(j["key"]) for j in q.values()}

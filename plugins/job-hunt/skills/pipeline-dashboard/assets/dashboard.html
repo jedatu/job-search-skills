@@ -50,7 +50,7 @@ a{color:var(--acc)}.head{display:flex;justify-content:space-between;align-items:
 <h2>Leads to pick</h2>
 <div class="mut" id="leadnote"></div>
 <div class="tbl"><table id="leads"><thead><tr><th>Score</th><th>Company</th><th>Title</th><th>Location</th><th>Pay</th><th>Why</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
-<div class="mut" id="legend">✅ strong skills · ❌ skill gap · 🎯 fit · 💰 pay · 🏭 company · 📏 level · 📍 location · 🗣 culture · ↔ track · 🚀 stretch. Hover a reason for its code.</div>
+<div class="mut" id="legend">✅ strong skills · ❌ skill gap · 🎯 fit · 💰 pay · 🏭 company · 🧳 level · 📍 location · 🗣 culture · 🚧 track · 🌈 stretch. Hover a reason for its code.</div>
 
 </section>
 <section class="panel" role="tabpanel" id="panel-applications" aria-labelledby="tab-applications" hidden>
@@ -93,7 +93,7 @@ async function copy(text){
   catch(e){const ta=el('textarea',{style:'position:fixed;opacity:0'});ta.value=text;document.body.append(ta);ta.select();
     let ok=false;try{ok=document.execCommand('copy');}catch(_){}ta.remove();toast(ok?'Copied. Paste it into the Project chat.':'Copy failed. Request: '+text);}
 }
-const ICON={align:'🎯',pay:'💰',company:'🏭',exp:'📏',loc:'📍',culture:'🗣',track:'↔',gate:'🚫'};
+const ICON={align:'🎯',pay:'💰',company:'🏭',exp:'🧳',loc:'📍',culture:'🗣',track:'🚧',gate:'🚫'};
 function reasonText(code){
   const parts=code.split(':'), pre=parts[0], rest=parts.slice(1).join(':').replace(/_/g,' ');
   if(pre==='skills'&&parts[1]==='missing')return parts.length>2?'❌ '+parts.slice(2).join(':'):'❌ missing skills';
@@ -121,7 +121,7 @@ const lt = document.querySelector('#leads tbody');
 for (const x of LN) {
   const link = /^https:\/\//.test(x.url) ? el('a',{href:x.url,target:'_blank',rel:'noopener'},x.title) : x.title;
   lt.append(el('tr',null,el('td',null,el('b',null,x.score),null),el('td',null,x.company),el('td',null,link),el('td',{class:'mut'},x.location),el('td',{class:'mut'},x.salary),
-    el('td',{class:'why'},...(x.stretch?[el('span',{title:'stretch'},'🚀'),x.reasons.length?' · ':'']:[]),...reasonSpans(x.reasons)),
+    el('td',{class:'why'},...(x.stretch?[el('span',{title:'stretch'},'🌈'),x.reasons.length?' · ':'']:[]),...reasonSpans(x.reasons)),
     el('td',null,el('button',{on:{click:()=>copy('Pick posting '+x.key+' ('+x.company+', '+x.title+'): create its application packet.')}},'Pick'),' ',
       el('button',{on:{click:()=>copy('Pass on posting '+x.key+' ('+x.company+', '+x.title+').')}},'Pass'))));
 }
