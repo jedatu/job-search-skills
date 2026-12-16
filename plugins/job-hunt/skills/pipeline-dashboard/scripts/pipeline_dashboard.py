@@ -236,22 +236,44 @@ def build(vault, today):
             continue
         leads.append({k: n[k] for k in ("key", "company", "title", "url", "location", "salary", "found", "stretch", "reasons", "summary")} | {"score": int(n["score"])})
     leads.sort(key=lambda x: (-x["score"], x["company"]))
-    excluded = []  # scored postings a hard rule ruled out, kept for a manual reconsider
-    for n in notes:
-        if n["key"] in decided or not n["score"].lstrip("-").isdigit() or not any(c.startswith("excl:") for c in n["reasons"]):
+    # Filtered: every posting that is not a lead and is not in a packet. Stage: Passed (you declined it),
+    # Gated (a rule dropped it before grading, no score), Ruled out (graded, then failed a hard rule).
+    note_by_key = {n["key"]: n for n in notes}
+    fields = ("key", "company", "title", "url", "location", "salary", "found", "reasons", "summary")
+    filtered, seen = [], set()
+
+    def add(stage, n, score):
+        seen.add(n["key"])
+        filtered.append({k: n[k] for k in fields} | {"stage": stage, "score": score})
+
+    for r in rows:
+        if r.get("decision") != "passed" or r["key"] in seen:
             continue
-        excluded.append({k: n[k] for k in ("key", "company", "title", "url", "location", "salary", "found", "reasons", "summary")} | {"score": int(n["score"])})
-    excluded.sort(key=lambda x: (-x["score"], x["company"]))
+        n = note_by_key.get(r["key"]) or {}
+        sc = r.get("score")
+        add("Passed", {"key": r["key"], "company": r.get("company") or n.get("company", ""), "title": r.get("title") or n.get("title", ""),
+                       "url": r.get("url") or n.get("url", ""), "location": n.get("location", ""), "salary": n.get("salary", ""),
+                       "found": r.get("found") or n.get("found", ""), "reasons": r.get("reasons") or n.get("reasons", []),
+                       "summary": n.get("summary", "")}, sc if isinstance(sc, (int, float)) else None)
+    for n in notes:
+        if n["key"] in decided or n["key"] in seen:
+            continue
+        if any(c.startswith("gate:") for c in n["reasons"]):
+            add("Gated", n, None)
+        elif n["score"].lstrip("-").isdigit() and any(c.startswith("excl:") for c in n["reasons"]):
+            add("Ruled out", n, int(n["score"]))
+    filtered.sort(key=lambda x: (x["score"] is None, -(x["score"] or 0), x["company"]))
+    stage_counts = Counter(x["stage"] for x in filtered)
 
     apps_sorted = sorted(apps, key=lambda a: (ORDER.index(a["status"]) if a["status"] in ORDER else 99, a["status_date"] or ""), reverse=False)
     data = {
         "built": iso, "today": {"date": iso, "target_min": TARGET_MIN, "target_max": TARGET_MAX, "ready": len(ready),
                                 "packets_complete": len(packet_ok), "sent_today": len(sent_today), "sent_week": len(sent_week),
                                 "week_start": week_start.isoformat()},
-        "funnel": funnel, "leads": leads, "excluded": excluded, "weeks": weekly(sent, today), "applications": apps_sorted, "todos": todos,
+        "funnel": funnel, "leads": leads, "filtered": filtered, "weeks": weekly(sent, today), "applications": apps_sorted, "todos": todos,
         "requirements": requirements(notes, rows, profile_text(vault)),
         "run_health": run_health(vault), "reasons": reasons, "bands": bands,
-        "counts": {"applications": len(apps), "ledger": len(rows), "posting_notes": len(notes), "leads": len(leads), "excluded": len(excluded)},
+        "counts": {"applications": len(apps), "ledger": len(rows), "posting_notes": len(notes), "leads": len(leads), "filtered": len(filtered), "filtered_stages": dict(stage_counts)},
     }
     return data
 
@@ -282,7 +304,7 @@ def main():
         Path(a.json).write_text(json.dumps(data, indent=1, ensure_ascii=False))
     t, c = data["today"], data["counts"]
     print(f"dashboard: {c['applications']} applications, {c['ledger']} ledger lines, {c['posting_notes']} posting notes; "
-          f"ready {t['ready']}, sent today {t['sent_today']}, sent this week {t['sent_week']}; {c['leads']} leads to pick, {c['excluded']} excluded; wrote {out}")
+          f"ready {t['ready']}, sent today {t['sent_today']}, sent this week {t['sent_week']}; {c['leads']} leads to pick, {c['filtered']} filtered; wrote {out}")
 
 
 if __name__ == "__main__":

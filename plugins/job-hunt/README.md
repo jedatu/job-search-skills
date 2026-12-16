@@ -23,7 +23,7 @@ Install: `/plugin install job-hunt --marketplace jedatu/job-search-skills`
 | `outreach` | Built (0.9.0). Standard library only. Drafts only. Reuses `cover-letter` and `check-resume` helpers |
 | `review-outcomes` | Built (0.12.0). Needs PyYAML. Reuses `rank-postings`, `ingest-postings` and `mail-check` helpers. Proposes only; the applicant approves each change |
 | `reconsider` | Built (0.13.0). Needs PyYAML. Reuses `rank-postings` and `ingest-postings` helpers |
-| `pipeline-dashboard` | Built (0.21.0 adds the Excluded tab and the summary line; 0.20.0, leads, weeks, tabs, posting age, discard, emoji reasons). Standard library only. Reuses `ingest-postings` and `mail-check` helpers. Publishing needs the artifact tools |
+| `pipeline-dashboard` | Built (0.25.0 replaces the Excluded tab with a sortable Filtered tab of passed, gated and ruled-out postings; 0.21.0 adds the summary line; 0.20.0, leads, weeks, tabs, posting age, discard, emoji reasons). Standard library only. Reuses `ingest-postings` and `mail-check` helpers. Publishing needs the artifact tools |
 | `company-prep` | Built (0.11.0). Standard library only. Reuses `cover-letter` and `check-resume` helpers. Needs web search; never opens LinkedIn, Indeed or Workday |
 | `setup-profile` | Built (0.14.0). Needs PyYAML. Calls `check-resume`. Scaffolds the vault, validates `profile/` |
 
