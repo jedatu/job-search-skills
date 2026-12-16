@@ -25,6 +25,7 @@ HERE = Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parents[2] / "ingest-postings" / "scripts"))
 sys.path.insert(0, str(HERE.parents[2] / "mail-check" / "scripts"))
 import ledger  # noqa: E402
+import graph_tags  # noqa: E402
 from mail_check import split_note, fm_get, fm_set, RANK, TERMINAL, OUT_RANK, app_notes, app_folder, resolve_app  # noqa: E402
 
 STATUSES = ("ready", "applied", "screening", "interviewing", "offer", "rejected", "withdrawn")
@@ -116,8 +117,10 @@ def create(a):
     if a.dry_run:
         return
     dest.mkdir(parents=True)
-    (dest / "posting.md").write_text(f"---\n{posting}\n---\n{body}")
-    (dest / "application.md").write_text(app)
+    verticals = graph_tags.load_verticals(v)
+    posting_text = graph_tags.retag(f"---\n{posting}\n---\n{body}", verticals)
+    (dest / "posting.md").write_text(posting_text)
+    (dest / "application.md").write_text(graph_tags.retag(app, verticals, posting_text))
     ledger.update_line(v, key, {"decision": "picked"})
     note.unlink()
 
@@ -222,6 +225,7 @@ def lst(a):
 
 def check(a):
     errs, apps = [], load(a.vault)
+    verticals = graph_tags.load_verticals(a.vault)
     for f, fm, body in apps:
         n = app_folder(f)
         for k in FIELDS:
@@ -240,6 +244,10 @@ def check(a):
             errs.append(f"{n}: month folder {f.parent.parent.name!r} is not YYYY-MM")
         if not (f.parent / "posting.md").is_file():
             errs.append(f"{n}: missing posting.md")
+        for name in ("application.md", "posting.md"):
+            p = f.parent / name
+            if p.is_file() and graph_tags.retag(p.read_text(), verticals, graph_tags.sibling(p)) != p.read_text():
+                errs.append(f"{n}: {name} tags are out of date; run graph_tags.py backfill")
         tl = [l for l in body.splitlines() if l.strip()]
         if not tl:
             errs.append(f"{n}: empty timeline")

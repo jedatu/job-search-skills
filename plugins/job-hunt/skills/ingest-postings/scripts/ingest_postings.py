@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ledger  # noqa: E402
+import graph_tags  # noqa: E402
 
 SCHEMA = json.loads((Path(__file__).resolve().parent.parent / "references" / "posting.schema.json").read_text())
 TYPES = {"string": str, "number": (int, float), "array": list}
@@ -141,6 +142,7 @@ def main():
     for _, _, d in ledger.read_ledger(vault):
         if d.get("url"):
             seen_by_url[ledger.normalize_url(d["url"])] = d["key"]
+    verticals = graph_tags.load_verticals(vault)
     inbox = vault / "postings" / "inbox"
     new, dups, bad, notes = [], 0, [], []
     refresh = []
@@ -168,7 +170,7 @@ def main():
         if nurl:
             seen_urls.add(nurl)
         name = f"{a.today}-{slug(p['company'], 30)}-{slug(p['title'], 40)}-{key[:8]}.md"
-        notes.append((inbox / name, note_text(p, key, a.today)))
+        notes.append((inbox / name, graph_tags.retag(note_text(p, key, a.today), verticals)))
         new.append({"key": key, "url": url, "company": p["company"].strip(),
                     "title": p["title"].strip(), "source": p["source"].strip(), "found": a.today,
                     "score": None, "reasons": [], "decision": None, "outcome": None, "criteria_v": None})
