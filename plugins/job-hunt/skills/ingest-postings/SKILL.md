@@ -28,7 +28,7 @@ The only writer of `postings/inbox/` and `postings/ledger/`. Nothing else create
 
 ## Graph tags
 
-Every posting and application note carries a derived `tags:` list so Obsidian's graph view links notes by `company/<name>`, `vertical/<name>` and `skill/<name>`. No wikilinks. `scripts/graph_tags.py` writes them: this skill at ingest, `rank-postings` after it sets `technologies`, `track-application` when it makes a packet. The vertical comes from an optional `vertical:` on the company's entry in `profile/companies.yaml`; no entry means no vertical tag. Other tags on a note are kept.
+Every posting and application note carries a derived `tags:` list so Obsidian's graph view links notes by `company/<name>`, `vertical/<name>` and `skill/<name>`. No wikilinks. `scripts/graph_tags.py` writes them: this skill at ingest, `rank-postings` after it sets `technologies`, `track-application` when it makes a packet. The vertical comes from `profile/verticals.yaml` (`verticals: {<company>: <vertical>}`, one coarse kebab-case word per company such as `healthcare` or `fintech`); a company not listed gets no vertical tag. When ingest or backfill lists companies with no vertical, research each one and add it, then run `backfill`. Adding entries to `profile/` needs the applicant's agreement. Other tags on a note are kept.
 
 - `python3 scripts/graph_tags.py backfill --vault <vault> [--dry-run]` retags every posting and application note and lists companies with no vertical.
 - `python3 scripts/graph_tags.py check --vault <vault>` exits 3 when any note's tags are out of date.

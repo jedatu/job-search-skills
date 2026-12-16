@@ -3,7 +3,7 @@
 
 Every posting note and application note carries a `tags:` list in its frontmatter:
   company/<slug>   from `company:`
-  vertical/<slug>  from `vertical:` on that company in profile/companies.yaml (optional, one word or kebab-case)
+  vertical/<slug>  from that company's entry in profile/verticals.yaml (optional)
   skill/<slug>     from `technologies:`
 Tags are derived data. Rewriting them is idempotent and never touches other tags (anything outside those three
 prefixes stays). There are no wikilinks, so nothing can go stale.
@@ -36,19 +36,21 @@ def norm_company(s):
 
 
 def load_verticals(vault):
-    """{normalized company: vertical tag slug} from profile/companies.yaml. Empty when the file has no verticals."""
-    path = Path(vault) / "profile" / "companies.yaml"
+    """{normalized company: vertical tag slug} from profile/verticals.yaml, `verticals: {<company>: <vertical>}`.
+    Empty when the file is absent."""
+    path = Path(vault) / "profile" / "verticals.yaml"
     if not path.exists():
         return {}
     try:
         import yaml
     except ImportError:
-        sys.exit("graph tags need PyYAML to read profile/companies.yaml: pip install pyyaml")
+        sys.exit("graph tags need PyYAML to read profile/verticals.yaml: pip install pyyaml")
     out = {}
-    for name, e in ((yaml.safe_load(path.read_text()) or {}).get("companies") or {}).items():
-        v = slug_tag(str(e.get("vertical", ""))) if isinstance(e, dict) else ""
-        if v:
-            out[norm_company(name)] = v
+    for name, v in ((yaml.safe_load(path.read_text()) or {}).get("verticals") or {}).items():
+        v = slug_tag(str(v))
+        if not v:
+            sys.exit(f"profile/verticals.yaml: {name}: vertical must contain letters")
+        out[norm_company(name)] = v
     return out
 
 
@@ -149,7 +151,7 @@ def main():
     verb = "would retag" if a.cmd == "check" or a.dry_run else "retagged"
     print(f"{verb} {len(stale)} notes of {len(note_files(a.vault))}")
     if nov:
-        print(f"{len(nov)} companies have no vertical in profile/companies.yaml: {', '.join(nov)}")
+        print(f"{len(nov)} companies have no vertical in profile/verticals.yaml: {', '.join(nov)}")
     if a.cmd == "check" and stale:
         for p in stale[:20]:
             print(f"  stale: {p}")
