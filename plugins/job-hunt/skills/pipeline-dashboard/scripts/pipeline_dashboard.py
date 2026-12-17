@@ -22,8 +22,8 @@ import ledger  # noqa: E402
 from mail_check import split_note, fm_get  # noqa: E402
 
 TARGET_MIN, TARGET_MAX = 3, 5
-ORDER = ["ready", "applied", "screening", "interviewing", "offer", "rejected", "withdrawn"]
-OPEN = ("ready", "applied", "screening", "interviewing", "offer")
+ORDER = ["draft", "ready", "applied", "screening", "interviewing", "offer", "rejected", "withdrawn"]
+OPEN = ("draft", "ready", "applied", "screening", "interviewing", "offer")
 BANDS = [("75-100", 75, 101), ("60-74", 60, 75), ("40-59", 40, 60), ("0-39", 0, 40)]
 NON_ADVANCE_RUN_STOPS = {"no_more_pages", "max_pages", "complete", "done"}
 
@@ -199,6 +199,10 @@ def build(vault, today):
         return (today - f).days if f else None
 
     todos = []
+    for a in apps:
+        if a["status"] == "draft":
+            todos.append({"kind": "packet", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "url": a["url"],
+                          "note": "draft, not ready to submit until the checks pass"})
     for a in ready:
         missing = [n for n, ok in (("resume", a["has_resume"]), ("cover letter", a["has_letter"])) if not ok]
         todos.append({"kind": "send" if not missing else "packet", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "url": a["url"],
@@ -206,7 +210,7 @@ def build(vault, today):
     for a in apps:
         if a["status"] in ("screening", "interviewing") and not a["has_prep"]:
             todos.append({"kind": "prep", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "url": a["url"], "note": "interview prep not built"})
-        if a["status"] in OPEN and a["status"] != "ready":
+        if a["status"] in OPEN and a["status"] not in ("draft", "ready"):
             nd = d(a["next_step_date"])
             if nd and nd <= today:
                 todos.append({"kind": "due", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "url": a["url"],

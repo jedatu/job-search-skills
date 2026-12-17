@@ -48,7 +48,7 @@ README.md
 | `cover-letter` | Drafts the letter and its reasoning file; applies coedits |
 | `build-pdf` | Renders resume and letter PDFs |
 | `outreach` | Finds one cold contact and drafts a short note; never sends |
-| `track-application` | Creates and updates application notes |
+| `track-application` | Creates packets as draft, gates draft to ready on the checks, updates application notes, prints the closing links block |
 | `mail-check` | Turns job-hunt email into status changes, sent marks and ingested alerts; never sends |
 | `company-prep` | Builds the company cheat sheet and talking points |
 | `review-outcomes` | Reviews reason codes, picks and outcomes; proposes criteria changes for approval |
