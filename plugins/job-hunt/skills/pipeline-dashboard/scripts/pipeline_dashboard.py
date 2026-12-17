@@ -68,6 +68,14 @@ def weekly(sent, today):
     return out
 
 
+PREPPED = re.compile(r"^- (\d{4}-\d{2}-\d{2}) interview prep done\s*$", re.M)
+
+
+def prepped_since(body, status_date):
+    """True when the timeline records "interview prep done" on or after the current status began."""
+    return any(not status_date or m.group(1) >= status_date for m in PREPPED.finditer(body))
+
+
 def load_applications(vault, today):
     apps = []
     for f in sorted((vault / "applications").glob("*/*/application.md")):
@@ -90,7 +98,8 @@ def load_applications(vault, today):
             "source": fm_get(fm, "source"), "found": found, "posted": posted, "url": url, "next_step": fm_get(fm, "next_step"), "next_step_date": fm_get(fm, "next_step_date"),
             "contacts": parse_list(fm_get(fm, "contacts")),
             "has_resume": (folder / "resume.md").is_file(), "has_letter": (folder / "cover-letter.md").is_file(),
-            "has_prep": (folder / "company-cheat-sheet.md").is_file() and (folder / "talking-points.md").is_file(),
+            "has_prep": ((folder / "company-cheat-sheet.md").is_file() and (folder / "talking-points.md").is_file())
+                        or prepped_since(body, fm_get(fm, "status_date")),
         })
     return apps
 
@@ -219,7 +228,7 @@ def build(vault, today):
             nd = d(a["next_step_date"])
             if nd and nd <= today:
                 todos.append({"kind": "due", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "age_found": age_found(a), "url": a["url"],
-                              "note": f"next step due {a['next_step_date']}: {a['next_step']}"})
+                              "note": f"next step due {a['next_step_date']}: {a['next_step']}", "next_step": a["next_step"]})
             elif not a["next_step"] and a["status"] in ("screening", "interviewing", "offer"):
                 todos.append({"kind": "nonext", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "age_found": age_found(a), "url": a["url"], "note": "no next step recorded"})
 

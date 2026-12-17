@@ -190,6 +190,19 @@ class T(unittest.TestCase):
             self.assertNotIn(marker, h)
         self.assertNotEqual(self.app("not a url; rm -rf /")[0].returncode, 0)
 
+    def test_prepped_clears_prep_todo(self):
+        f = next(p for p in self.vault.glob("applications/*/*/application.md") if not (p.parent / "talking-points.md").exists())
+        t = f.read_text()
+        t = re.sub(r"^status: .*$", "status: interviewing", t, count=1, flags=re.M)
+        t = re.sub(r"^status_date: .*$", "status_date: 2026-12-10", t, count=1, flags=re.M)
+        f.write_text(t.rstrip("\n") + "\n- 2026-12-10 interviewing\n")
+        kinds = lambda: [x["kind"] for x in json.loads(self.build()[2].read_text())["todos"] if f.parent.name in x["folder"]]
+        self.assertIn("prep", kinds())
+        f.write_text(f.read_text() + "- 2026-12-09 interview prep done\n")  # before the status began: does not count
+        self.assertIn("prep", kinds())
+        f.write_text(f.read_text() + "- 2026-12-11 interview prep done\n")
+        self.assertNotIn("prep", kinds())
+
     def test_web_page_has_no_app_code(self):
         r, out, _ = self.build()
         h = out.read_text()

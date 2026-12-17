@@ -168,17 +168,37 @@ function discardBtn(x){
   if (x.kind!=='send' && x.kind!=='packet') return null;
   return actBtn('Discard','Discard the packet for applications/'+x.folder+': I am not applying.',{title:'Discard the '+x.company+' packet',script:'track-application/scripts/track_application.py',args:['discard','--app',x.folder],paths:['postings','applications/'+x.folder],message:'applications: discard '+x.folder});
 }
-function sentBtn(x){
-  if (x.kind!=='send') return null;
-  const today=(d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'))(new Date());
-  return el('span',null,actBtn('Sent','Mark the application in applications/'+x.folder+' as applied today: I submitted it.',{title:x.company+' sent',script:'track-application/scripts/track_application.py',
-    args:['update','--app',x.folder,'--status','applied','--date',today],paths:['postings','applications/'+x.folder],message:'applications: '+x.folder+' applied'}),' ');
+// The done action for each kind of to-do. In the Mac app it changes the vault; on the web page it copies a request.
+function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function upd(x,title,args,message){return {title:x.company+' '+title,script:'track-application/scripts/track_application.py',args:['update','--app',x.folder,'--date',todayStr(),...args],paths:['postings','applications/'+x.folder],message:'applications: '+x.folder+' '+message};}
+function todoBtn(x){
+  const at='applications/'+x.folder, b=(label,fallback,spec)=>el('span',null,actBtn(label,fallback,spec),' ');
+  if (x.kind==='send') return b('Sent','Mark the application in '+at+' as applied today: I submitted it.',upd(x,'sent',['--status','applied'],'applied'));
+  if (x.kind==='packet' && /^draft/.test(x.note)) return b('Mark ready','Run the ready checks for the packet in '+at+'.',{title:x.company+' ready checks',script:'track-application/scripts/track_application.py',args:['ready','--app',x.folder,'--date',todayStr()],paths:['postings','applications/'+x.folder],message:'applications: '+x.folder+' ready'});
+  if (x.kind==='prep') return b('Prepped','Record that I prepped for the interview for '+at+'.',upd(x,'prepped',['--event','interview prep done'],'interview prep done'));
+  if (x.kind==='due') return stepBtn(x,'Done','Mark the next step for '+at+' done.',true);
+  if (x.kind==='nonext') return stepBtn(x,'Set next step','Set the next step for '+at+'.',false);
+  return null;
+}
+// Done on a due next step, or Set next step: asks for the new next step in the banner, then runs one update.
+function stepBtn(x,label,fallback,done){
+  return el('span',null,el('button',{'data-act':'1',on:{click:()=>{
+    if(!APP) return copy(fallback);
+    const t=el('input',{placeholder:'Next step, for example follow up with the recruiter','aria-label':'Next step',size:'40'}), dt=el('input',{type:'date','aria-label':'Next step date'});
+    const go=()=>{const args=[];
+      if(done) args.push('--event','done: '+(x.next_step||'next step'),'--clear-next-step');
+      if(t.value.trim()){args.push('--next-step',t.value.trim());if(dt.value)args.push('--next-step-date',dt.value);}
+      else if(!done) return toast('Type the next step first.');
+      APP.act(upd(x,done?'next step done':'next step set',args,done?'next step done':'next step set'));};
+    banner((done?'Mark "'+(x.next_step||'next step')+'" done for ':'Set the next step for ')+x.company+'. '+(done?'Add the new next step if there is one.':''),'',
+      el('div',null,t,' ',dt),el('button',{on:{click:go}},done?'Save':'Set'),el('button',{on:{click:()=>{$('appmsg').hidden=true;}}},'Cancel'));
+    t.focus();}}},label),' ');
 }
 function ageCell(x){if(x.posting_age==null)return '';const t=x.posting_age+(x.posting_age===1?' day':' days');return x.age_found?el('span',{title:'Posting date unknown: days since found'},t+'*'):t;}
 const kinds = {send:'Send', packet:'Finish packet', prep:'Prep interview', due:'Due', nonext:'Set next step'};
 if (!D.todos.length) $('todos').append(el('div',{class:'mut'},'Nothing open.'));
 else { const tb=el('tbody'); for (const x of D.todos) tb.append(el('tr',null,el('td',null,el('span',{class:'pill'},kinds[x.kind]||x.kind)),el('td',{class:'post'},x.company,el('br'),/^https:\/\//.test(x.url||'')?el('a',{href:x.url,target:'_blank',rel:'noopener'},x.role):x.role),
-    el('td',{class:'age'},ageCell(x)),el('td',{class:'mut'},x.note),el('td',null,sentBtn(x),discardBtn(x))));
+    el('td',{class:'age'},ageCell(x)),el('td',{class:'mut'},x.note),el('td',null,todoBtn(x),discardBtn(x))));
   $('todos').append(el('div',{class:'tbl'},el('table',null,el('thead',null,el('tr',null,el('th',null,'Task'),el('th',null,'Posting'),el('th',{class:'age'},'Posting age'),el('th',null,'Note'),el('th',null,''))),tb))); }
 
 const st = $('fstatus'); st.append(el('option',{value:''},'All statuses'));
