@@ -427,6 +427,9 @@ def wrapup(a):
         links = []
         for ext in ("pdf", "md"):
             src = d / f"{base}.{ext}"
+            if ext == "pdf":
+                ups = sorted(q for q in d.glob(f"*-{base}-*.pdf") if re.search(rf"-{base}-\d{{4}}-\d\d-\d\d-\d{{4}}\.pdf$", q.name))
+                src = ups[-1] if ups else src
             if not src.is_file():
                 links.append(f"{ext.upper()} missing")
                 continue

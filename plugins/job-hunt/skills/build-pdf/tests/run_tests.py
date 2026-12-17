@@ -60,7 +60,20 @@ class T(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertEqual(pages(self.app / "cover-letter.pdf"), 1)
         names = [p.name for p in lib.iterdir()]
-        self.assertTrue(names[0].startswith("Casey-Example-acme-robotics-engineering-manager-cover-letter-"))
+        self.assertEqual(len(names), 1)
+        self.assertRegex(names[0], r"^Casey-Example-Acme-Robotics-cover-letter-\d{4}-\d\d-\d\d-\d{4}\.pdf$")
+        self.assertTrue((self.app / names[0]).exists())
+
+    def test_upload_copy_replaces_older_one(self):
+        old = self.app / "Casey-Example-Acme-Robotics-resume-2026-01-01-0900.pdf"
+        old.write_bytes(b"old")
+        keep = self.app / "Casey-Example-Acme-Robotics-cover-letter-2026-01-01-0900.pdf"
+        keep.write_bytes(b"letter")
+        self.run_cmd("resume", str(self.app))
+        copies = sorted(p.name for p in self.app.glob("Casey-Example-Acme-Robotics-resume-*.pdf"))
+        self.assertEqual(len(copies), 1)
+        self.assertNotEqual(copies[0], old.name)
+        self.assertTrue(keep.exists())
 
     def test_letter_too_long_fails(self):
         (self.app / "cover-letter.md").write_text("Dear Team,\n\n" + "\n\n".join(["Sentence of filler words for length. " * 12] * 14) + "\n\nThanks,\nCasey\n")

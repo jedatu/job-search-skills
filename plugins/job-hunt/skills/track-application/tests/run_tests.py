@@ -309,6 +309,10 @@ class T(unittest.TestCase):
         self.assertIn(f"Cover letter: PDF missing | [MD]({lib}/cover-letter.md)", out)
         self.assertEqual((lib / "resume.pdf").read_text(), "resume.pdf")
         self.assertFalse((lib / "cover-letter.pdf").exists())
+        up = d / "Casey-Example-Initech-resume-2026-12-17-1745.pdf"
+        up.write_text("upload")
+        out = self.run_ta("wrapup", "--app", self.A, "--library", str(lib)).stdout
+        self.assertIn(f"Resume: [PDF]({lib}/{up.name}) | [MD]({lib}/resume.md)", out)
 
     def test_missing_vault_profile(self):
         r = subprocess.run([sys.executable, str(SKILL / "scripts/track_application.py"), "list", "--vault", str(self.tmp)], capture_output=True, text=True)
