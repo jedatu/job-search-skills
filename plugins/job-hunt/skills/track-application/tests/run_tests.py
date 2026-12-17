@@ -78,6 +78,24 @@ class T(unittest.TestCase):
         self.assertEqual(self.row(KEY)["decision"], "picked")
         self.assertEqual(self.run_ta("check").returncode, 0)
 
+    def test_dashboard_line_only_on_status_change(self):
+        stale = "dashboard: stale"
+        r = self.run_ta("create", "--key", KEY[:8], "--date", "2026-12-15", "--dry-run")
+        self.assertNotIn(stale, r.stdout)
+        r = self.run_ta("create", "--key", KEY[:8], "--date", "2026-12-15")
+        self.assertIn(stale, r.stdout)
+        app = "2026-12/initech-systems-staff-engineer-platform"
+        r = self.run_ta("update", "--app", app, "--event", "cover letter drafted")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn(stale, r.stdout)
+        r = self.run_ta("update", "--app", app, "--status", "draft", "--next-step", "Finish letter")
+        self.assertNotIn(stale, r.stdout)
+        r = self.run_ta("update", "--app", app, "--status", "withdrawn", "--dry-run")
+        self.assertNotIn(stale, r.stdout)
+        r = self.run_ta("discard", "--app", app)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(stale, r.stdout)
+
     def test_create_refuses_existing_and_unknown(self):
         self.make()
         self.note.parent.joinpath("again.md").write_text(NOTE)

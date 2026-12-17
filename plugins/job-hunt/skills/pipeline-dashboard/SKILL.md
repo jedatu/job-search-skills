@@ -7,6 +7,16 @@ description: Use after a ranking run, after an application status change, or whe
 
 Builds one self-contained HTML page from the vault and publishes it as the artifact "Job search dashboard" in the Project's Library. `scripts/pipeline_dashboard.py` does all the counting. It only reads the vault. The page holds applicant data, so it is never written into this repo or the vault, and never published anywhere but a private artifact.
 
+## When it runs
+
+The dashboard must never show an old status. Rebuild and republish it, once per task after the vault push, whenever:
+
+- any script prints `dashboard: stale`: `track_application.py` `create`, `ready`, `discard` or an `update` that changes status, and `mail_check.py apply` when a message changed a status;
+- an application note's `status` is changed any other way, for example by hand at the applicant's request;
+- a ranking run, `note-leads` ingest, or a Reconsider or Discard button request finishes.
+
+A skill that changes an application's status and cannot publish says so in its reply; it never skips the rebuild silently.
+
 ## Inputs
 
 - Vault path. `profile/` must exist.
