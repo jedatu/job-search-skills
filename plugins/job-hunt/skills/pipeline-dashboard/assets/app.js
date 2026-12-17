@@ -4,6 +4,7 @@
 const SKILLS_REPO = '__SKILLS_REPO__';
 const WEB_TASK = 'Rebuild web dashboard';
 const CFG_KEY = 'jh-app-cfg';
+const TCC_HINT = 'macOS is blocking this app from a folder. Open System Settings > Privacy & Security > Files and Folders, find Claude and turn on Documents Folder (or add Claude under Full Disk Access), then quit and reopen the app.';
 const RANKS = {draft:0, ready:1, applied:2, screening:3, interviewing:4, offer:5};
 
 function appCfg(){let c={};try{c=JSON.parse(localStorage.getItem(CFG_KEY)||'{}');}catch(e){}
@@ -39,7 +40,11 @@ function statusPicker(a){
 
 function makeApp(desktop){
   let home=null, busy=false, rendered=false;
-  const sh=cmd=>desktop.childProcess.exec('/bin/zsh -lc '+sq(cmd),{timeout:180000});
+  // Every command gets an explicit working folder: the app's own process may start in a folder macOS
+  // will not let it read, and git stops with "Unable to read current working directory" there.
+  const sh=async(cmd,cwd)=>{const r=await desktop.childProcess.exec('/bin/zsh -lc '+sq('cd '+sq(cwd)+' && '+cmd),{cwd,timeout:180000});
+    if(r.code!==0&&/Operation not permitted/i.test(r.stderr||'')) r.stderr=(r.stderr||'').trim()+'\n'+TCC_HINT;
+    return r;};
   async function paths(){
     if(!home) home=await desktop.os.homedir();
     const c=appCfg();
@@ -54,16 +59,16 @@ function makeApp(desktop){
     try{
       const p=await paths(), notes=[];
       $('built').textContent='Updating the scripts and pulling the vault…';
-      let r=await sh(`if [ -d ${sq(p.skills+'/.git')} ]; then git -C ${sq(p.skills)} pull --ff-only -q; else mkdir -p ${sq(home+'/.job-hunt-app')} && git clone -q --depth 1 ${sq(SKILLS_REPO)} ${sq(p.skills)}; fi`);
+      let r=await sh(`if [ -d ${sq(p.skills+'/.git')} ]; then git -C ${sq(p.skills)} pull --ff-only -q; else mkdir -p ${sq(home+'/.job-hunt-app')} && git clone -q --depth 1 ${sq(SKILLS_REPO)} ${sq(p.skills)}; fi`,home);
       if(r.code!==0){
         if(!await desktop.fs.exists(p.skills+'/plugins')) throw new Error('Could not get the job-hunt scripts from '+SKILLS_REPO+':\n'+(r.stderr||r.stdout).trim());
         notes.push('Scripts not updated: '+firstLine(r.stderr));
       }
       if(!await desktop.fs.exists(p.vault+'/profile')) throw new Error('No vault at '+p.vault+' (profile/ is missing). Set the vault folder in Settings.');
-      r=await sh(`git -C ${sq(p.vault)} pull --ff-only -q`);
-      if(r.code!==0) notes.push('Vault not pulled, so this shows the copy on this Mac: '+firstLine(r.stderr));
+      r=await sh(`git pull --ff-only -q`,p.vault);
+      if(r.code!==0) notes.push('Vault not pulled, so this shows the copy on this Mac: '+(r.stderr||r.stdout).trim());
       const out=(await desktop.os.tmpdir())+'/job-hunt-app';
-      r=await sh(`${sq(p.py)} ${sq(script(p,'pipeline-dashboard/scripts/pipeline_dashboard.py'))} build --vault ${sq(p.vault)} --out ${sq(out+'/dash.html')} --json ${sq(out+'/dash.json')} --today ${localDate()}`);
+      r=await sh(`${sq(p.py)} ${sq(script(p,'pipeline-dashboard/scripts/pipeline_dashboard.py'))} build --vault ${sq(p.vault)} --out ${sq(out+'/dash.html')} --json ${sq(out+'/dash.json')} --today ${localDate()}`,home);
       if(r.code!==0) throw new Error('The dashboard build failed:\n'+(r.stderr||r.stdout).trim());
       const D=JSON.parse(await desktop.fs.readFile(out+'/dash.json','utf8'));
       $('appmsg').hidden=true; rendered=true;
@@ -82,17 +87,17 @@ function makeApp(desktop){
     busy=true; setBusy(true); banner(spec.title+'…','');
     try{
       const p=await paths(), V=sq(p.vault), scope=spec.paths.map(sq).join(' ');
-      let r=await sh(`cd ${V} && git status --porcelain -- ${scope}`);
+      let r=await sh(`git status --porcelain -- ${scope}`,p.vault);
       if(r.code!==0) throw new Error('git status failed:\n'+r.stderr.trim());
       if(r.stdout.trim()) throw new Error('Stopped before changing anything. These vault files have changes that are not committed yet, maybe from a packet session that is still working:\n'+r.stdout.trim()+'\nTry again once that work is committed.');
-      r=await sh(`cd ${V} && git pull --ff-only -q`);
+      r=await sh(`git pull --ff-only -q`,p.vault);
       if(r.code!==0) throw new Error('Stopped before changing anything. The vault pull failed:\n'+(r.stderr||r.stdout).trim());
-      r=await sh(`cd ${V} && ${sq(p.py)} ${sq(script(p,spec.script))} ${spec.args.map(sq).join(' ')} --vault ${V}`);
+      r=await sh(`${sq(p.py)} ${sq(script(p,spec.script))} ${spec.args.map(sq).join(' ')} --vault ${V}`,p.vault);
       if(r.code!==0) throw new Error('Nothing was committed. The script refused:\n'+(r.stderr||r.stdout).trim());
       const said=lastLine(String(r.stdout||'').split('\n').filter(l=>!/^dashboard: stale/.test(l)).join('\n'));
-      r=await sh(`cd ${V} && git add -A -- ${scope} && if git diff --cached --quiet -- ${scope}; then echo nothing to commit; else git commit -q -m ${sq(spec.message+' (app)')} -- ${scope}; fi`);
+      r=await sh(`git add -A -- ${scope} && if git diff --cached --quiet -- ${scope}; then echo nothing to commit; else git commit -q -m ${sq(spec.message+' (app)')} -- ${scope}; fi`,p.vault);
       if(r.code!==0) throw new Error('The change was made on this Mac but the commit failed:\n'+(r.stderr||r.stdout).trim());
-      r=await sh(`cd ${V} && { git push -q || { git pull --no-rebase --no-edit -q && git push -q; } || { git merge --abort 2>/dev/null; exit 1; }; }`);
+      r=await sh(`{ git push -q || { git pull --no-rebase --no-edit -q && git push -q; } || { git merge --abort 2>/dev/null; exit 1; }; }`,p.vault);
       if(r.code!==0) throw new Error('Committed on this Mac but not pushed. Nothing was overwritten. Ask in the Project chat to sort out the vault:\n'+(r.stderr||r.stdout).trim());
       sessionStorage.setItem('jh-done',spec.title+': done and pushed. '+said+'\nThe web dashboard updates at its next rebuild, or press Refresh web dashboard.');
       location.reload();
