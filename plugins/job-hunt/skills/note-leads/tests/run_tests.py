@@ -76,6 +76,39 @@ class T(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("globex/jobs/2", out.read_text().split("<div>PROCESSED</div>")[0])
 
+    def test_process_moves_link_adds_row_and_sorts(self):
+        ledger.append_lines(self.vault, "2026-12", [{"key": "k2", "url": "https://boards.example.com/globex/careers/22", "company": "Globex Labs",
+                            "title": "Platform Lead", "source": "note", "found": "2026-12-16", "score": 81, "reasons": ["align:track"],
+                            "decision": None, "outcome": None, "criteria_v": 3}])
+        inbox = self.vault / "postings" / "shortlist"
+        inbox.mkdir(parents=True, exist_ok=True)
+        (inbox / "k2.md").write_text('---\nkey: k2\nurl: "https://boards.example.com/globex/careers/22"\ncompany: "Globex Labs"\n'
+                                     'title: "Platform Lead"\nsalary: "$150K - $190K"\nfound: 2026-12-16\nsummary: "Remote US. FIT: a. GAP: b."\n---\nText.\n')
+        body = BODY.replace(TD.format("50 Moderate"), TD.format("50 Moderate") + TD.format("2026-12-01")).replace(
+            TD.format("70 Good"), TD.format("70 Good") + TD.format("2026-12-10"))
+        self.html.write_text(body)
+        out = self.tmp / "out.html"
+        r = self.run_cli("process", "--keys", "k2", "--frag", "globex/jobs/2=k2", "--html", str(self.html), "--out", str(out),
+                         "--backup-dir", str(self.tmp / "bk"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("added 1 PROCESSED rows", r.stdout)
+        pre, post = out.read_text().split("<div>PROCESSED</div>")
+        self.assertNotIn("globex/jobs/2", pre)
+        self.assertIn("acme/jobs/1?utm", pre)
+        order = [x for x in ("globex/careers/22", "acme/jobs/1", "old/jobs/9")]
+        self.assertEqual(sorted(order, key=post.index), order)  # 12-16, 12-10, 12-01
+        self.assertIn("81 Strong", post)
+        self.assertIn("Remote US. FIT: a. GAP: b.", post)
+        self.assertIn("Not applied", post)
+        self.html.write_text(out.read_text())
+        r = self.run_cli("process", "--keys", "k2", "--html", str(self.html), "--out", str(out), "--backup-dir", str(self.tmp / "bk"))
+        self.assertIn("added 0 PROCESSED rows", r.stdout)  # no second row for the same link
+
+    def test_process_refuses_unknown_key(self):
+        r = self.run_cli("process", "--keys", "nope", "--html", str(self.html), "--out", str(self.tmp / "o.html"))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("not in the ledger", r.stderr)
+
     def test_clear_ambiguous_fragment_refused(self):
         r = self.run_cli("clear", "--frag", "boards.example.com", "--html", str(self.html), "--out", str(self.tmp / "o.html"),
                          "--backup-dir", str(self.tmp / "bk"))
