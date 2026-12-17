@@ -38,7 +38,7 @@ Kind regards,
 
 ## The hook
 
-The hook is the only part that changes from letter to letter, so the applicant owns it.
+No hook is the default. Propose one only when the applicant asks. The hook is the only part that changes from letter to letter, so the applicant owns it.
 
 - Find one specific fact about the company's current work: a launch, a feature, a stated direction, a reorganization, a published result. Find it outside the posting, verify it and keep the URL. Praise for a mission does not count.
 - Draft one or two sentences: the fact, then what the applicant knows about that problem from the record, or a true personal reason the fact matters. Run the `no-ai-tells` pass.
