@@ -172,6 +172,30 @@ class T(unittest.TestCase):
         self.build()
         self.assertEqual(before, sorted(str(p.relative_to(self.vault)) for p in self.vault.rglob("*")))
 
+    def app(self, repo="https://github.example.com/someone/job-search-skills"):
+        out = self.tmp / "app" / "index.html"
+        r = subprocess.run([sys.executable, str(SKILL / "scripts/pipeline_dashboard.py"), "app", "--out", str(out),
+                            "--skills-repo", repo], capture_output=True, text=True)
+        return r, out
+
+    def test_app_page_has_no_data(self):
+        r, out = self.app()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        h = out.read_text()
+        self.assertIn('<script id="data" type="application/json">null</script>', h)
+        self.assertIn('"permissions": ["full-access"]', h)
+        self.assertIn("<title>Job search app</title>", h)
+        self.assertIn("https://github.example.com/someone/job-search-skills", h)
+        for marker in ("__DATA__", "__SKILLS_REPO__", "<!--APP_"):
+            self.assertNotIn(marker, h)
+        self.assertNotEqual(self.app("not a url; rm -rf /")[0].returncode, 0)
+
+    def test_web_page_has_no_app_code(self):
+        r, out, _ = self.build()
+        h = out.read_text()
+        for marker in ("claude-artifacts-manifest", "<!--APP_", "makeApp", "__DATA__"):
+            self.assertNotIn(marker, h)
+
 
 if __name__ == "__main__":
     unittest.main()
