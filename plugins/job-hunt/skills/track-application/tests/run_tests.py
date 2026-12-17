@@ -294,25 +294,24 @@ class T(unittest.TestCase):
             self.assertIn(f"${number:,} base, flexible on total compensation and benefits.", r.stdout)
             self.assertIn("https://www.linkedin.com/", r.stdout)
             self.assertNotIn("111111", r.stdout)
-            self.assertIn("Library links come from the cloud step.", r.stdout)
-            self.assertNotIn("](", r.stdout.split("Posting:")[0])
+            self.assertIn("Resume: PDF missing | [MD](applications/2026-12/", r.stdout)
         self.assertIn("Cover letter: none", self.run_ta("wrapup", "--app", self.A).stdout)
 
-    def test_wrapup_library_links_open_copies(self):
+    def test_wrapup_library_attaches_file_cards(self):
         self.make()
         d = self.vault / "applications/2026-12" / self.A
         for f in ("resume.md", "resume.pdf", "cover-letter.md"):
             (d / f).write_text(f)
-        lib = self.tmp / "library" / self.A
-        out = self.run_ta("wrapup", "--app", self.A, "--library", str(lib)).stdout
-        self.assertIn(f"Resume: [PDF]({lib}/resume.pdf) | [MD]({lib}/resume.md)", out)
-        self.assertIn(f"Cover letter: PDF missing | [MD]({lib}/cover-letter.md)", out)
-        self.assertEqual((lib / "resume.pdf").read_text(), "resume.pdf")
-        self.assertFalse((lib / "cover-letter.pdf").exists())
         up = d / "Casey-Example-Initech-resume-2026-12-17-1745.pdf"
         up.write_text("upload")
+        lib = self.tmp / "library" / self.A
         out = self.run_ta("wrapup", "--app", self.A, "--library", str(lib)).stdout
-        self.assertIn(f"Resume: [PDF]({lib}/{up.name}) | [MD]({lib}/resume.md)", out)
+        self.assertIn("Resume: Casey-Example-Initech-resume-2026-12-17-1745.pdf | Casey-Example-Initech-resume-2026-12-17-1745.md, attached", out)
+        self.assertIn("Cover letter: PDF missing | cover-letter.md, attached", out)
+        self.assertNotIn("](", out)
+        cards = out.split("Attach as file cards:\n")[1].split()
+        self.assertEqual(cards, [str(lib / up.name), str(lib / "Casey-Example-Initech-resume-2026-12-17-1745.md"), str(lib / "cover-letter.md")])
+        self.assertEqual((lib / up.name).read_text(), "upload")
 
     def test_missing_vault_profile(self):
         r = subprocess.run([sys.executable, str(SKILL / "scripts/track_application.py"), "list", "--vault", str(self.tmp)], capture_output=True, text=True)

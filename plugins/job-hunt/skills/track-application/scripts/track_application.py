@@ -15,9 +15,9 @@ create: turns a posting note in postings/inbox/ or postings/shortlist/ into appl
   YYYY-MM is the month of --date (today by default). The folder never moves after that.
 ready: draft to ready only when check-resume, the letter checks and the PDF page counts pass.
 wrapup: prints the closing links block (PDF and MD links, posting URL, LinkedIn, salary line, range math, bare number).
-        With --library DIR it copies resume and letter PDF and MD into DIR and links there, so the links open
-        from the Project's Library. Without it (a run on the applicant's own computer, which cannot reach the
-        Library and whose file:// links the app does not render) it names the packet folder and no links.
+        With --library DIR (Project threads) it copies the resume and letter upload PDFs and their MDs into DIR
+        under the short upload names and lists them under "Attach as file cards:"; the reply attaches them,
+        because text links to files do not render in Project threads. Without it, links are vault-relative.
 update: sets status (forward only; rejected and withdrawn from any open status), next step, contacts,
   and adds one timeline line. Ledger outcome follows status through ledger.py.
 Exit 0 ok, 2 refused or checks failed, 1 failure."""
@@ -413,7 +413,7 @@ def wrapup(a):
             note = f"Posted figure ${hi:,.0f}. No range math."
     number = int(number)
     url = fm_get(post_fm, "url")
-    out = []
+    out, attach = [], []
     lib = Path(a.library) if a.library else None
     if lib:
         lib.mkdir(parents=True, exist_ok=True)
@@ -421,24 +421,29 @@ def wrapup(a):
         if not (d / f"{base}.md").is_file():
             out.append(f"{label}: none")
             continue
+        ups = sorted(q for q in d.glob(f"*-{base}-*.pdf") if re.search(rf"-{base}-\d{{4}}-\d\d-\d\d-\d{{4}}\.pdf$", q.name))
+        pdf = ups[-1] if ups else d / f"{base}.pdf"
         if not lib:
-            out.append(f"{label}: PDF and MD in {d.resolve()}. Library links come from the cloud step.")
+            parts = [f"[PDF]({rel}/{pdf.name})" if pdf.is_file() else "PDF missing", f"[MD]({rel}/{base}.md)"]
+            out.append(f"{label}: " + " | ".join(parts))
             continue
-        links = []
-        for ext in ("pdf", "md"):
-            src = d / f"{base}.{ext}"
-            if ext == "pdf":
-                ups = sorted(q for q in d.glob(f"*-{base}-*.pdf") if re.search(rf"-{base}-\d{{4}}-\d\d-\d\d-\d{{4}}\.pdf$", q.name))
-                src = ups[-1] if ups else src
-            if not src.is_file():
-                links.append(f"{ext.upper()} missing")
-                continue
-            shutil.copyfile(src, lib / src.name)
-            links.append(f"[{ext.upper()}]({lib / src.name})")
-        out.append(f"{label}: " + " | ".join(links))
+        names = []
+        if pdf.is_file():
+            shutil.copyfile(pdf, lib / pdf.name)
+            attach.append(lib / pdf.name)
+            names.append(pdf.name)
+        else:
+            names.append("PDF missing")
+        md = lib / (pdf.stem + ".md" if ups else f"{base}.md")
+        shutil.copyfile(d / f"{base}.md", md)
+        attach.append(md)
+        names.append(md.name)
+        out.append(f"{label}: " + " | ".join(names) + ", attached")
     out += [f"Posting: {url or 'no live URL on the posting note'}", f"LinkedIn: {li.group(1)}",
             f'Salary line: "${number:,} base, flexible on total compensation and benefits."', note, f"Bare number: {number}"]
     print("\n".join(out))
+    if attach:
+        print("\nAttach as file cards:\n" + "\n".join(str(x) for x in attach))
     print(f"\nIf the PDFs are missing, rebuild them from the markdown: build-pdf/scripts/build_pdf.py all --vault {v} {rel}", file=sys.stderr)
 
 
