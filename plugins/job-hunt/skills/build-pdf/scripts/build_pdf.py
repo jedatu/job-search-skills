@@ -311,11 +311,35 @@ def slug(s):
     return re.sub(r"[^A-Za-z0-9]+", "-", s).strip("-")
 
 
-def to_library(pdf, lib, name, folder, kind, today):
-    lib = Path(lib); lib.mkdir(parents=True, exist_ok=True)
-    dest = lib / f"{slug(name)}-{slug(folder)}-{kind}-{today:%Y-%m-%d}.pdf"
+def company_of(folder):
+    """Company from the packet's application.md, else the folder name."""
+    note = Path(folder) / "application.md"
+    if note.exists():
+        m = re.search(r"^company:\s*\"?([^\"\n]+?)\"?\s*$", note.read_text(), re.M)
+        if m:
+            return m.group(1)
+    return Path(folder).name
+
+
+def upload_name(name, company, kind, when):
+    """Short upload name: <Name>-<Company>-<resume|cover-letter>-YYYY-MM-DD-HHMM.pdf."""
+    return f"{slug(name)}-{slug(company)}-{kind}-{when:%Y-%m-%d-%H%M}.pdf"
+
+
+def upload_copy(pdf, name, kind, lib=None):
+    """Write the upload copy beside the PDF, replacing older copies of this kind, and to lib if given."""
+    folder = Path(pdf).parent
+    stem = f"{slug(name)}-{slug(company_of(folder))}-{kind}-"
+    for old in folder.glob(stem + "*.pdf"):
+        if re.fullmatch(re.escape(stem) + r"\d{4}-\d\d-\d\d-\d{4}\.pdf", old.name):
+            old.unlink()
+    dest = folder / upload_name(name, company_of(folder), kind, datetime.datetime.now())
     shutil.copyfile(pdf, dest)
-    print(f"library: {dest}")
+    print(f"upload copy: {dest}")
+    if lib:
+        lib = Path(lib); lib.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(dest, lib / dest.name)
+        print(f"library: {lib / dest.name}")
 
 
 def resolve(arg, fname):
@@ -338,8 +362,8 @@ def do_resume(a):
         r = subprocess.run([sys.executable, str(CHECK), "--vault", a.vault, str(src)], capture_output=True, text=True)
         print(r.stdout.strip())
         rc = rc or (1 if r.returncode else 0)
-    if a.library:
-        to_library(out, a.library, header_of(src.read_text().splitlines())[0], src.parent.name, "resume", datetime.date.today())
+    if out == src.with_suffix(".pdf"):
+        upload_copy(out, header_of(src.read_text().splitlines())[0], "resume", a.library)
     return rc
 
 
@@ -359,8 +383,8 @@ def do_letter(a):
         print("FAIL: letter runs past one page. Cut content. Do not shrink the type."); rc = 1
     if words >= 350:
         print("WARNING: the guide caps body words under 350.")
-    if a.library:
-        to_library(out, a.library, name, src.parent.name, "cover-letter", t)
+    if out == src.with_suffix(".pdf"):
+        upload_copy(out, name, "cover-letter", a.library)
     return rc
 
 

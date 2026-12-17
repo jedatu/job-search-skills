@@ -16,7 +16,8 @@ create: turns a posting note in postings/inbox/ or postings/shortlist/ into appl
 ready: draft to ready only when check-resume, the letter checks and the PDF page counts pass.
 wrapup: prints the closing links block (PDF and MD links, posting URL, LinkedIn, salary line, range math, bare number).
         With --library DIR it copies resume and letter PDF and MD into DIR and links there, so the links open
-        from the Project's Library. Without it, links are relative to the vault.
+        from the Project's Library. Without it (a run on the applicant's own computer, which cannot reach the
+        Library and whose file:// links the app does not render) it names the packet folder and no links.
 update: sets status (forward only; rejected and withdrawn from any open status), next step, contacts,
   and adds one timeline line. Ledger outcome follows status through ledger.py.
 Exit 0 ok, 2 refused or checks failed, 1 failure."""
@@ -420,17 +421,20 @@ def wrapup(a):
         if not (d / f"{base}.md").is_file():
             out.append(f"{label}: none")
             continue
+        if not lib:
+            out.append(f"{label}: PDF and MD in {d.resolve()}. Library links come from the cloud step.")
+            continue
         links = []
         for ext in ("pdf", "md"):
             src = d / f"{base}.{ext}"
+            if ext == "pdf":
+                ups = sorted(q for q in d.glob(f"*-{base}-*.pdf") if re.search(rf"-{base}-\d{{4}}-\d\d-\d\d-\d{{4}}\.pdf$", q.name))
+                src = ups[-1] if ups else src
             if not src.is_file():
                 links.append(f"{ext.upper()} missing")
                 continue
-            if lib:
-                shutil.copyfile(src, lib / src.name)
-                links.append(f"[{ext.upper()}]({lib / src.name})")
-            else:
-                links.append(f"[{ext.upper()}]({rel}/{src.name})")
+            shutil.copyfile(src, lib / src.name)
+            links.append(f"[{ext.upper()}]({lib / src.name})")
         out.append(f"{label}: " + " | ".join(links))
     out += [f"Posting: {url or 'no live URL on the posting note'}", f"LinkedIn: {li.group(1)}",
             f'Salary line: "${number:,} base, flexible on total compensation and benefits."', note, f"Bare number: {number}"]

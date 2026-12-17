@@ -6,6 +6,10 @@ applicant data.
 
 Install: `/plugin install job-hunt --marketplace jedatu/job-search-skills`
 
+Update a local install after a release: `/plugin marketplace update job-search-skills`, then
+restart Claude Code. An install only updates when `version` in `plugin.json` changes. Cloud
+sessions that clone this repo read the skills from `main` and need no install.
+
 ## Skills
 
 | Skill | Status |
