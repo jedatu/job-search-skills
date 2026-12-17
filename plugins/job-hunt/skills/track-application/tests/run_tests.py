@@ -312,6 +312,9 @@ class T(unittest.TestCase):
         lib = self.tmp / "library" / self.A
         out = self.run_ta("wrapup", "--app", self.A, "--library", str(lib)).stdout
         self.assertNotIn("Resume:", out)
+        self.assertIn(f"Folder: {self.vault.resolve()}/applications/2026-12/{self.A}/", out)
+        out = self.run_ta("wrapup", "--app", self.A, "--library", str(lib), "--folder-root", "~/Documents/vault/").stdout
+        self.assertTrue(out.startswith(f"Folder: ~/Documents/vault/applications/2026-12/{self.A}/\n"), out)
         self.assertIn("Cover letter: PDF missing", out)
         self.assertNotIn("](", out)
         cards = out.split("Attach as file cards:\n")[1].split()
