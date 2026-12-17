@@ -68,11 +68,11 @@ def weekly(sent, today):
     return out
 
 
-PREPPED = re.compile(r"^- (\d{4}-\d{2}-\d{2}) interview prep done\s*$", re.M)
+PREPPED = re.compile(r"^- (\d{4}-\d{2}-\d{2}) interview done\b", re.M)
 
 
 def prepped_since(body, status_date):
-    """True when the timeline records "interview prep done" on or after the current status began."""
+    """True when the timeline records "interview done" on or after the current status began: the interview happened."""
     return any(not status_date or m.group(1) >= status_date for m in PREPPED.finditer(body))
 
 

@@ -44,7 +44,7 @@ Each to-do has a done button. In the Mac app it changes the vault; on the web pa
 
 - Send: **Sent**, `update --status applied` today.
 - Finish packet, when the packet is a draft: **Mark ready**, `ready`, which runs the checks.
-- Prep interview: **Prepped**, `update --event "interview prep done"`. The to-do also clears when that line is dated on or after the current status began.
+- Prep interview: **Interview done**, `update --event "interview done"`, with an optional new next step and date. The to-do clears once the interview happened: prep files exist, or an `interview done` line is dated on or after the current status began.
 - Due: **Done**, `update --event "done: <next step>" --clear-next-step`, with an optional new next step and date.
 - Set next step: **Set next step**, `update --next-step <text> [--next-step-date D]`.
 

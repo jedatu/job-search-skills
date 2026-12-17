@@ -175,22 +175,25 @@ function todoBtn(x){
   const at='applications/'+x.folder, b=(label,fallback,spec)=>el('span',null,actBtn(label,fallback,spec),' ');
   if (x.kind==='send') return b('Sent','Mark the application in '+at+' as applied today: I submitted it.',upd(x,'sent',['--status','applied'],'applied'));
   if (x.kind==='packet' && /^draft/.test(x.note)) return b('Mark ready','Run the ready checks for the packet in '+at+'.',{title:x.company+' ready checks',script:'track-application/scripts/track_application.py',args:['ready','--app',x.folder,'--date',todayStr()],paths:['postings','applications/'+x.folder],message:'applications: '+x.folder+' ready'});
-  if (x.kind==='prep') return b('Prepped','Record that I prepped for the interview for '+at+'.',upd(x,'prepped',['--event','interview prep done'],'interview prep done'));
+  if (x.kind==='prep') return stepBtn(x,'Interview done','Record that the interview for '+at+' has happened.','interview');
   if (x.kind==='due') return stepBtn(x,'Done','Mark the next step for '+at+' done.',true);
   if (x.kind==='nonext') return stepBtn(x,'Set next step','Set the next step for '+at+'.',false);
   return null;
 }
 // Done on a due next step, or Set next step: asks for the new next step in the banner, then runs one update.
+// done: true marks the due next step done; 'interview' records that the interview happened; false only sets a next step.
 function stepBtn(x,label,fallback,done){
   return el('span',null,el('button',{'data-act':'1',on:{click:()=>{
     if(!APP) return copy(fallback);
     const t=el('input',{placeholder:'Next step, for example follow up with the recruiter','aria-label':'Next step',size:'40'}), dt=el('input',{type:'date','aria-label':'Next step date'});
     const go=()=>{const args=[];
-      if(done) args.push('--event','done: '+(x.next_step||'next step'),'--clear-next-step');
+      if(done==='interview') args.push('--event','interview done');
+      else if(done) args.push('--event','done: '+(x.next_step||'next step'),'--clear-next-step');
       if(t.value.trim()){args.push('--next-step',t.value.trim());if(dt.value)args.push('--next-step-date',dt.value);}
       else if(!done) return toast('Type the next step first.');
-      APP.act(upd(x,done?'next step done':'next step set',args,done?'next step done':'next step set'));};
-    banner((done?'Mark "'+(x.next_step||'next step')+'" done for ':'Set the next step for ')+x.company+'. '+(done?'Add the new next step if there is one.':''),'',
+      const what=done==='interview'?'interview done':done?'next step done':'next step set';
+      APP.act(upd(x,what,args,what));};
+    banner((done==='interview'?'Record that the interview with ':done?'Mark "'+(x.next_step||'next step')+'" done for ':'Set the next step for ')+x.company+(done==='interview'?' happened':'')+'. '+(done?'Add the new next step if there is one.':''),'',
       el('div',null,t,' ',dt),el('button',{on:{click:go}},done?'Save':'Set'),el('button',{on:{click:()=>{$('appmsg').hidden=true;}}},'Cancel'));
     t.focus();}}},label),' ');
 }

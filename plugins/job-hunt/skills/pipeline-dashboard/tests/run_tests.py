@@ -198,9 +198,9 @@ class T(unittest.TestCase):
         f.write_text(t.rstrip("\n") + "\n- 2026-12-10 interviewing\n")
         kinds = lambda: [x["kind"] for x in json.loads(self.build()[2].read_text())["todos"] if f.parent.name in x["folder"]]
         self.assertIn("prep", kinds())
-        f.write_text(f.read_text() + "- 2026-12-09 interview prep done\n")  # before the status began: does not count
+        f.write_text(f.read_text() + "- 2026-12-09 interview done\n")  # before the status began: does not count
         self.assertIn("prep", kinds())
-        f.write_text(f.read_text() + "- 2026-12-11 interview prep done\n")
+        f.write_text(f.read_text() + "- 2026-12-11 interview done\n")
         self.assertNotIn("prep", kinds())
 
     def test_web_page_has_no_app_code(self):
