@@ -15,9 +15,10 @@ create: turns a posting note in postings/inbox/ or postings/shortlist/ into appl
   YYYY-MM is the month of --date (today by default). The folder never moves after that.
 ready: draft to ready only when check-resume, the letter checks and the PDF page counts pass.
 wrapup: prints the closing links block (PDF and MD links, posting URL, LinkedIn, salary line, range math, bare number).
-        With --library DIR it copies resume and letter PDF and MD into DIR and links there, so the links open
-        from the Project's Library. Without it (a run on the applicant's own computer, which cannot reach the
-        Library and whose file:// links the app does not render) it names the packet folder and no links.
+        With --library DIR (Project threads) it copies the resume and letter upload PDFs and their MDs into DIR
+        under the short upload names and lists them under "Attach as file cards:"; the reply attaches them and
+        prints no Resume or Cover letter line, because text links to files do not render in Project threads.
+        Without it, links are vault-relative.
 update: sets status (forward only; rejected and withdrawn from any open status), next step, contacts,
   and adds one timeline line. Ledger outcome follows status through ledger.py.
 Exit 0 ok, 2 refused or checks failed, 1 failure."""
@@ -33,8 +34,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parents[2] / "ingest-postings" / "scripts"))
 sys.path.insert(0, str(HERE.parents[2] / "mail-check" / "scripts"))
+sys.path.insert(0, str(HERE.parents[2] / "check-resume" / "scripts"))
 import ledger  # noqa: E402
 import graph_tags  # noqa: E402
+from resume_lib import packet_pdf  # noqa: E402
 from mail_check import split_note, fm_get, fm_set, RANK, TERMINAL, OUT_RANK, app_notes, app_folder, resolve_app  # noqa: E402
 
 STATUSES = ("draft", "ready", "applied", "screening", "interviewing", "offer", "rejected", "withdrawn")
@@ -312,7 +315,7 @@ def gate(v, d):
     fails = []
     rel = d.relative_to(v)
     resume, letter = d / "resume.md", d / "cover-letter.md"
-    rpdf, lpdf = d / "resume.pdf", d / "cover-letter.pdf"
+    rpdf, lpdf = packet_pdf(d, "resume"), packet_pdf(d, "cover-letter")
     for f in (resume, letter):
         if not f.is_file():
             fails.append(f"{f.name} is missing")
@@ -335,7 +338,7 @@ def gate(v, d):
     if lpdf.is_file():
         n = len(re.findall(rb"/Type\s*/Page(?![a-zA-Z])", lpdf.read_bytes()))
         if n != 1:
-            fails.append(f"cover-letter.pdf is {n} pages, not one")
+            fails.append(f"{lpdf.name} is {n} pages, not one")
     return fails
 
 
@@ -413,7 +416,7 @@ def wrapup(a):
             note = f"Posted figure ${hi:,.0f}. No range math."
     number = int(number)
     url = fm_get(post_fm, "url")
-    out = []
+    out, attach = [], []
     lib = Path(a.library) if a.library else None
     if lib:
         lib.mkdir(parents=True, exist_ok=True)
@@ -421,24 +424,25 @@ def wrapup(a):
         if not (d / f"{base}.md").is_file():
             out.append(f"{label}: none")
             continue
+        pdf = packet_pdf(d, base)
+        ups = pdf.name != f"{base}.pdf"
         if not lib:
-            out.append(f"{label}: PDF and MD in {d.resolve()}. Library links come from the cloud step.")
+            parts = [f"[PDF]({rel}/{pdf.name})" if pdf.is_file() else "PDF missing", f"[MD]({rel}/{base}.md)"]
+            out.append(f"{label}: " + " | ".join(parts))
             continue
-        links = []
-        for ext in ("pdf", "md"):
-            src = d / f"{base}.{ext}"
-            if ext == "pdf":
-                ups = sorted(q for q in d.glob(f"*-{base}-*.pdf") if re.search(rf"-{base}-\d{{4}}-\d\d-\d\d-\d{{4}}\.pdf$", q.name))
-                src = ups[-1] if ups else src
-            if not src.is_file():
-                links.append(f"{ext.upper()} missing")
-                continue
-            shutil.copyfile(src, lib / src.name)
-            links.append(f"[{ext.upper()}]({lib / src.name})")
-        out.append(f"{label}: " + " | ".join(links))
+        if pdf.is_file():
+            shutil.copyfile(pdf, lib / pdf.name)
+            attach.append(lib / pdf.name)
+        else:
+            out.append(f"{label}: PDF missing. Rebuild it with build-pdf.")
+        md = lib / (pdf.stem + ".md" if ups else f"{base}.md")
+        shutil.copyfile(d / f"{base}.md", md)
+        attach.append(md)
     out += [f"Posting: {url or 'no live URL on the posting note'}", f"LinkedIn: {li.group(1)}",
             f'Salary line: "${number:,} base, flexible on total compensation and benefits."', note, f"Bare number: {number}"]
     print("\n".join(out))
+    if attach:
+        print("\nAttach as file cards:\n" + "\n".join(str(x) for x in attach))
     print(f"\nIf the PDFs are missing, rebuild them from the markdown: build-pdf/scripts/build_pdf.py all --vault {v} {rel}", file=sys.stderr)
 
 
