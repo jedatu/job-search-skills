@@ -1,27 +1,25 @@
 # Reasoning file format
 
-`applications/YYYY-MM/<company>-<role>/cover-letter-reasoning.md`. It records why each part of the letter says what it says, so the applicant can audit a claim and `check` can verify it.
+`applications/YYYY-MM/<company>-<role>/cover-letter-reasoning.md`. It ties each part of the letter to its approved source and to the posting requirement it answers. Show the whole table to the applicant in the reply.
 
 ```markdown
 ---
-opening: C
-company_fact: no
-personal_connection: no
+hook: approved
 ---
 | Part | Letter text | Source | Why |
 | --- | --- | --- | --- |
-| Opening | a run of at least 12 characters quoted from the paragraph | resume: acme-architecture | Why this proof for this posting. |
-| Bullet: Architecture | quoted run from the bullet | resume: acme-architecture | The requirement it answers. |
-| Close | a quoted run from the close | applicant | Logistics the posting leaves open. |
+| Opening | I am a software engineer and architect with 15+ years of building production software. | summary: s-opener | IC posting, so the IC opener. |
+| Hook | Telemetry pipelines fail at the retry loop nobody watches, so I treat the design records and the tracing as one job. | applicant | Approved in chat. Ties the posting's pipeline to the observability bullet. |
+| Bullet: Architecture | Set the architecture for the telemetry pipeline | resume: acme-architecture | The posting names pipeline architecture first. |
+| Close | Thank you for your consideration | fixed | The standard close. |
 ```
 
-- Frontmatter: `opening` is A, B or C. `company_fact` is yes or no. A requires yes. `personal_connection` is yes or no.
-- One row per opening paragraph, one per bullet, one for the close. The greeting, lead-in and signature are fixed and have no row.
-- `Letter text` must be quoted from the letter, at least 12 characters.
-- `Source` starts with a kind and a colon:
-  - `resume: <fact ID>` for a bank or base fact.
-  - `narrative: <heading>` for a section of `career-narrative.md`. The heading must exist.
-  - `company: <https URL>` for a company fact. Opening rows only.
-  - `posting`, `applicant`, `fixed` for the posting, applicant.md or fixed wording. No colon needed.
-- `Why` says what the paragraph does for this posting. Never put a salary or the walk-away figure here.
-- The opening (A, B or C) is recorded here. Another application at the same company must not reuse it.
+- Frontmatter: `hook` is `approved`, `none` or `pending`. `pending` fails the check, so the packet stays `draft` until the applicant approves a hook or says "no hook".
+- Rows, in this order: Opening, Hook only when approved, one `Bullet: <label>` per bullet with the letter's label, Close.
+- `Letter text` quotes at least 12 characters from the letter. The Hook row quotes the whole hook.
+- `Source`:
+  - Opening: `summary: <slot>`, the summary bank slot of the frame sentence.
+  - Hook: `applicant`, or `company: <https URL>` when it states a company fact.
+  - Bullet: `resume: <fact ID>`, the bullet bank fact whose wording the bullet copies.
+  - Close: `fixed`.
+- `Why` names the posting requirement the part answers. Never put a salary or the walk-away figure here.

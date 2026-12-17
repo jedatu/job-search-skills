@@ -6,7 +6,10 @@
   cover_letter.py coedit --before MARKED.md --after NEW.md
 
 check:  reads cover-letter.md, cover-letter-reasoning.md, posting.md and application.md in the
-        application folder, plus the vault profile. Writes nothing. Exit 0 pass, 1 fail, 2 missing file.
+        application folder, plus the vault profile. Fails unless the opening is the approved frame
+        sentence, an approved hook or none, and the role line; every bullet is a bullet bank wording
+        copied exactly; and the lead-in and close are the fixed wording. Writes nothing.
+        Exit 0 pass, 1 fail, 2 missing file.
 facts:  lists narrative sections and bank wordings that match a word, with Locked or Open marks.
 coedit: MARKED.md holds the letter with [span]{instruction} markup. NEW.md is the result. Fails
         unless NEW.md equals MARKED.md outside the spans and no markup is left.
@@ -28,9 +31,8 @@ BAD_OPENERS = [
     (r"applying to be your", "says 'applying to be your' (use 'applying for your')"),
     (r"look forward to hearing from you", "uses the passive close 'look forward to hearing from you'"),
 ]
-SOURCE_KINDS = ("resume", "narrative", "posting", "company", "applicant", "fixed")
 NUM = re.compile(r"\$?\d[\d,]*(?:\.\d+)?(?:\+|%|[kKM]\b)?")
-MAX_WORDS, WARN_WORDS, MAX_OPENING, MAX_BULLET, WARN_BULLET = 350, 300, 110, 45, 30
+MAX_WORDS, WARN_WORDS, MAX_OPENING = 350, 300, 110
 
 
 def words(t):
@@ -99,14 +101,6 @@ def record_corpus(vault):
     return R.norm("\n".join(parts))
 
 
-def narrative_headings(vault):
-    try:
-        t = R.read(vault, "career-narrative.md")
-    except R.VaultError:
-        return set()
-    return {R.norm(m.group(1)).lower() for m in re.finditer(r"^#{1,4}\s+(.+)$", t, re.M)}
-
-
 def parse_letter(text):
     """Split into greeting, opening paragraphs, lead-in, bullets, close, signature."""
     paras = [p.strip() for p in re.split(r"\n\s*\n", text.strip()) if p.strip()]
@@ -142,6 +136,46 @@ def parse_letter(text):
     return d
 
 
+LEAD_IN = "Here are a few examples of how my experience matches what you are looking for."
+CLOSE = ("Thank you for your consideration. I would welcome an interview and hope to hear from you. "
+         "You can reach me at {phone} or {email}.")
+ROLE_LINE = re.compile(r"That is why I am applying for your (.+) role\.$")
+HOOK_STATES = ("approved", "none", "pending")
+
+
+def frame_sentence(wording):
+    """'Senior engineering manager with ...' -> 'I am a senior engineering manager with ...'."""
+    w = R.norm(wording).rstrip(".")
+    w = w[:1].lower() + w[1:]
+    return f"I am {'an' if w[:1] in 'aeiou' else 'a'} {w}."
+
+
+def summary_frames(vault):
+    """{frame sentence: slot} for every summary bank wording that is one sentence."""
+    out = {}
+    for sid, e in R.read_bank(vault, "summary-bank.md").items():
+        for u in e["uses"]:
+            if len(u["lines"]) == 1:
+                out[frame_sentence(u["lines"][0])] = sid
+    return out
+
+
+def split_opening(op, frames):
+    """Return (frame, hook, role_line, errors) for the opening paragraph."""
+    op = R.norm(op)
+    errs = []
+    frame = next((f for f in sorted(frames, key=len, reverse=True) if op.startswith(f)), None)
+    if not frame:
+        errs.append("The opening must start with 'I am a' plus a summary bank wording copied exactly, "
+                    "for example the s-opener for the track.")
+    rest = op[len(frame):].strip() if frame else op
+    m = re.search(r"(?:^|(?<=[.!?]) )That is why I am applying for your .+ role\.$", rest)
+    if not m:
+        errs.append("The opening must end with 'That is why I am applying for your <Role> role.'")
+        return frame, "", "", errs
+    return frame, rest[:m.start()].strip(), m.group(0).strip(), errs
+
+
 def check_letter(vault, app):
     app = Path(vault) / app if not Path(app).is_absolute() else Path(app)
     letter = load(app / "cover-letter.md", "applications/.../cover-letter.md")
@@ -149,71 +183,77 @@ def check_letter(vault, app):
     posting = load(app / "posting.md", "applications/.../posting.md")
     appnote = load(app / "application.md", "applications/.../application.md")
     name, phone, email = applicant_facts(vault)
+    bullet_ids = R.id_index(R.read_bank(vault, "bullet-bank.md"))
+    frames = summary_frames(vault)
     fails, warns = [], []
     d = parse_letter(letter)
     fails += d["errors"]
     plain = R.norm(letter)
+    d.update(frame=None, hook="", role_line="", bullet_facts=[])
 
-    # Structure
+    # Greeting and signature
     if d["greeting"] and re.search(r"to whom it may concern", d["greeting"], re.I):
         fails.append("Greeting: do not use 'To whom it may concern'.")
     if d["sig"]:
         sig_name = d["sig"].split("\n", 1)[1].strip()
         if sig_name != name:
             fails.append(f"Signature name '{sig_name}' is not the applicant's name in profile/applicant.md.")
+
+    # Opening: approved frame sentence, optional approved hook, fixed role line.
+    if d["opening"]:
+        if len(d["opening"]) != 1:
+            fails.append("The opening must be one paragraph.")
+        d["frame"], d["hook"], d["role_line"], errs = split_opening(" ".join(d["opening"]), frames)
+        fails += errs
+        n = words(" ".join(d["opening"]))
+        if n > MAX_OPENING:
+            fails.append(f"Opening is {n} words. Keep it under about {MAX_OPENING}.")
+        m = ROLE_LINE.search(d["role_line"])
+        role = frontmatter(appnote)[0].get("role", "")
+        if m and role and R.norm(m.group(1)).lower() != R.norm(role).lower():
+            warns.append(f"The role line names '{m.group(1)}' but application.md says '{role}'.")
+
+    # Lead-in and close are fixed wording.
+    if d["lead"] is not None and R.norm(d["lead"]) != LEAD_IN:
+        fails.append(f"The lead-in must be exactly: '{LEAD_IN}'")
+    if d["close"]:
+        want = CLOSE.format(phone=phone, email=email)
+        if R.norm(d["close"]) != want:
+            fails.append(f"The close must be exactly the standard close: '{want}' No location or other line.")
+
+    # Bullets: bold label, then a bullet bank wording copied exactly, each fact once.
     if d["bullets"] and not 3 <= len(d["bullets"]) <= 5:
         fails.append(f"{len(d['bullets'])} bullets. Use three to five.")
-    labels = []
+    labels, seen = [], set()
     for b in d["bullets"]:
         m = re.match(r"\*\*([^*]+?):\*\* (.+)$", b)
         if not m:
             fails.append(f"Bullet lacks a bold label ending in a colon: {b[:50]}")
+            d["bullet_facts"].append((None, None))
             continue
         labels.append(m.group(1))
-        n = words(m.group(2))
-        if n > MAX_BULLET:
-            fails.append(f"Bullet '{m.group(1)}' is {n} words. Cut to about 25.")
-        elif n > WARN_BULLET:
-            warns.append(f"Bullet '{m.group(1)}' is {n} words. About 25 is the aim. One story bullet may run to 40.")
-    if d["lead"]:
-        if not d["lead"].endswith("."):
-            fails.append("The lead-in sentence must end in a period, not a colon.")
-        if len(re.findall(r"[.!?](?:\s|$)", d["lead"])) != 1:
-            fails.append("The lead-in must be one sentence.")
-    if d["opening"]:
-        op = " ".join(d["opening"])
-        n = words(op)
-        if n > MAX_OPENING:
-            fails.append(f"Opening is {n} words. Keep it under about {MAX_OPENING}.")
-        ns = len(re.findall(r"[.!?](?:\s|$)", op))
-        if not 3 <= ns <= 5:
-            warns.append(f"Opening has {ns} sentences. The guide asks for three to five.")
-        if not re.search(r"applying for your .+ role", op):
-            fails.append("The opening must name the role: 'That is why I am applying for your <Role> role.'")
-        if re.search(r"\bI have [^.]{0,60},[^.]{0,60}, and [^.]{0,60}, and I want to bring that", op):
-            fails.append("The opening lists three strengths ('I have X, Y, and Z, and I want to bring that').")
-    if d["close"]:
-        if "interview" not in d["close"].lower():
-            fails.append("The close must ask for an interview.")
-        if not re.search(r"thank", d["close"], re.I):
-            fails.append("The close must thank the reader.")
-        for lab, val in (("phone number", phone), ("email", email)):
-            if val not in d["close"]:
-                fails.append(f"The close must give the applicant's {lab} from profile/applicant.md.")
-        if not d["close"].rstrip(".").endswith(email):
-            fails.append("The letter must end on the contact details (the email is the last thing in the close).")
+        hit = bullet_ids.get(R.norm(m.group(2)))
+        if not hit:
+            near = R.closest(R.norm(m.group(2)), bullet_ids)
+            fails.append(f"Bullet '{m.group(1)}' is not a bullet bank wording copied exactly."
+                         + (f" Closest: '{near}'" if near else ""))
+            d["bullet_facts"].append((m.group(1), None))
+            continue
+        fid = hit[0]
+        if fid in seen:
+            fails.append(f"Bullet '{m.group(1)}' uses fact {fid} a second time. Use each fact once.")
+        seen.add(fid)
+        d["bullet_facts"].append((m.group(1), fid))
 
     # Length
-    body = [d["greeting"] or ""] + d["opening"] + [d["lead"] or ""] + d["bullets"] + [d["close"] or ""]
-    total = words("\n".join(body)) - words(d["greeting"] or "")
+    body = d["opening"] + [d["lead"] or ""] + d["bullets"] + [d["close"] or ""]
+    total = words("\n".join(body))
     if total > MAX_WORDS:
-        fails.append(f"Body is {total} words. Over {MAX_WORDS}, cut content.")
+        fails.append(f"Body is {total} words. Over {MAX_WORDS}, pick shorter bank bullets or fewer of them.")
     elif total > WARN_WORDS:
-        warns.append(f"Body is {total} words. About 250 is the aim.")
-    elif total < 150:
-        warns.append(f"Body is only {total} words. About 250 is the aim.")
+        warns.append(f"Body is {total} words. About 250 is the aim. Pick shorter bank bullets.")
 
-    # Style
+    # Style, mainly for the hook. Bank text is already approved.
     if "—" in letter or "–" in letter:
         fails.append("Dashes: no em or en dashes in a letter.")
     if re.search(r"\([^)]*\)", re.sub(r"\(\d{3}\) \d{3}-\d{4}", "", letter)):
@@ -247,19 +287,7 @@ def check_letter(vault, app):
     if wa and (wa in re.sub(r"[,$]", "", letter) or wa in re.sub(r"[,$]", "", reasoning)):
         fails.append("The private walk-away figure appears in the letter or reasoning file.")
     if re.search(r"\$\s?\d{2,3}(,\d{3}|k\b)|salary|compensation", letter, re.I):
-        warns.append("The letter mentions pay. Salary goes in the wrap-up card, not the letter.")
-
-    # Truth: every number must be in the record.
-    corpus = record_corpus(vault)
-    opening_text = " ".join(d["opening"])
-    for tok in sorted(set(NUM.findall(letter))):
-        t = tok.strip(".,")
-        if len(re.sub(r"\D", "", t)) < 1 or t in corpus:
-            continue
-        if t in opening_text:
-            warns.append(f"Number '{t}' in the opening is not in the record. Allowed only for a sourced company fact.")
-        else:
-            fails.append(f"Number '{t}' is not in the record (narrative, bases, banks). Never add a metric.")
+        fails.append("The letter mentions pay. Salary goes in the wrap-up card, not the letter.")
 
     # Bullet labels should use the posting's terms.
     ptxt = posting.lower()
@@ -268,26 +296,28 @@ def check_letter(vault, app):
         if toks and not any(w[:5] in ptxt for w in toks):
             warns.append(f"Bullet label '{lab}' shares no word with the posting. Use the posting's own term.")
 
-    rf, rw = check_reasoning(vault, app, reasoning, d, plain, appnote)
+    rf, rw = check_reasoning(vault, reasoning, d, plain, frames)
     return fails + rf, warns + rw, d
 
 
 def split_row(line):
-    cells = [c.strip() for c in line.strip().strip("|").split("|")]
-    return cells
+    return [c.strip() for c in line.strip().strip("|").split("|")]
 
 
-def check_reasoning(vault, app, reasoning, d, plain, appnote):
+def check_reasoning(vault, reasoning, d, plain, frames):
+    """Rows, in order: Opening, Hook (only when approved), one 'Bullet: <label>' per bullet, Close."""
     fails, warns = [], []
     fm, body = frontmatter(reasoning)
-    opening = fm.get("opening", "")
-    if opening not in ("A", "B", "C"):
-        fails.append("Reasoning file frontmatter needs 'opening: A', 'B' or 'C'.")
-    cf = fm.get("company_fact", "")
-    if cf not in ("yes", "no"):
-        fails.append("Reasoning file frontmatter needs 'company_fact: yes' or 'no'.")
-    if opening == "A" and cf != "yes":
-        fails.append("Opening A starts from a company fact, so company_fact must be yes.")
+    hook = fm.get("hook", "")
+    if hook not in HOOK_STATES:
+        fails.append("Reasoning file frontmatter needs 'hook: approved', 'none' or 'pending'.")
+    if hook == "pending":
+        fails.append("The hook is waiting for the applicant. Propose one, get their approval or 'no hook', "
+                     "then set hook to approved or none.")
+    if hook in ("none", "pending") and d["hook"]:
+        fails.append(f"hook is {hook}, but the opening has text between the frame sentence and the role line.")
+    if hook == "approved" and not d["hook"]:
+        fails.append("hook is approved, but the opening has no hook between the frame sentence and the role line.")
     rows = []
     for line in body.splitlines():
         if line.startswith("|") and not re.match(r"^\|[\s:|-]+\|?$", line):
@@ -296,53 +326,52 @@ def check_reasoning(vault, app, reasoning, d, plain, appnote):
         fails.append("Reasoning table header must be: | Part | Letter text | Source | Why |")
         return fails, warns
     rows = rows[1:]
-    expect = len(d["opening"]) + len(d["bullets"]) + (1 if d["close"] else 0)
-    if len(rows) != expect:
-        fails.append(f"Reasoning table has {len(rows)} rows. Expected {expect}: one per opening paragraph, bullet and the close.")
-    heads = narrative_headings(vault)
-    has_company_source = False
+    expect = ["Opening"] + (["Hook"] if hook == "approved" else []) \
+        + [f"Bullet: {lab}" for lab, _ in d["bullet_facts"] if lab] + (["Close"] if d["close"] else [])
+    got = [r[0] if r else "" for r in rows]
+    if [g.lower() for g in got] != [e.lower() for e in expect]:
+        fails.append("Reasoning rows must be, in order: " + ", ".join(expect) + ". Found: " + ", ".join(got))
+        return fails, warns
+    facts = {f"bullet: {lab}".lower(): fid for lab, fid in d["bullet_facts"] if lab}
     for i, r in enumerate(rows, 1):
         if len(r) != 4:
             fails.append(f"Reasoning row {i} does not have four cells.")
             continue
         part, text, source, why = r
+        pl = part.lower()
         if not why:
-            fails.append(f"Reasoning row {i} ({part}) has no reason.")
+            fails.append(f"Reasoning row {i} ({part}) has no reason. Say which posting requirement it answers.")
         t = R.norm(text.strip("\"`"))
         if len(t) < 12 or t not in plain:
             fails.append(f"Reasoning row {i} ({part}): 'Letter text' must quote a run of at least 12 characters from the letter.")
         kind, _, ref = source.partition(":")
         kind, ref = kind.strip().lower(), ref.strip()
-        if kind not in SOURCE_KINDS:
-            fails.append(f"Reasoning row {i} ({part}): source must start with one of {', '.join(SOURCE_KINDS)}.")
-            continue
-        if kind == "narrative" and R.norm(ref).lower() not in heads:
-            fails.append(f"Reasoning row {i}: narrative heading '{ref}' not found in profile/career-narrative.md.")
-        if kind in ("resume", "narrative") and not ref:
-            fails.append(f"Reasoning row {i}: '{kind}:' needs a fact ID or heading after the colon.")
-        if kind == "company":
-            has_company_source = True
-            if not re.match(r"https?://\S+$", ref):
-                fails.append(f"Reasoning row {i}: a company fact needs its source URL ('company: https://...').")
-            if not part.lower().startswith("opening"):
-                fails.append(f"Reasoning row {i}: company facts belong in the opening only.")
-    if cf == "yes" and not has_company_source:
-        fails.append("company_fact is yes but no row has a 'company: <url>' source.")
-    if cf == "no" and has_company_source:
-        fails.append("A row cites a company source but company_fact is no.")
-    # Opening rotation for the same company.
-    afm, _ = frontmatter(appnote)
-    company = afm.get("company", "")
-    apps = Path(vault) / "applications"
-    if company and apps.is_dir() and opening in ("A", "B", "C"):
-        for other in sorted(p.parent for p in apps.glob("*/*/application.md")):
-            if other == app or not (other / "application.md").is_file() or not (other / "cover-letter-reasoning.md").is_file():
-                continue
-            ofm, _ = frontmatter((other / "application.md").read_text(encoding="utf-8"))
-            if ofm.get("company", "").lower() == company.lower():
-                rfm, _ = frontmatter((other / "cover-letter-reasoning.md").read_text(encoding="utf-8"))
-                if rfm.get("opening") == opening:
-                    fails.append(f"{other.name} at the same company already used opening {opening}. Use a different one.")
+        if pl == "opening":
+            slot = frames.get(d["frame"] or "")
+            if kind != "summary" or not slot or ref != slot:
+                fails.append(f"Reasoning row {i} (Opening): source must be 'summary: {slot or '<slot>'}', "
+                             "the summary bank slot of the frame sentence.")
+        elif pl == "hook":
+            if kind == "company":
+                if not re.match(r"https?://\S+$", ref):
+                    fails.append(f"Reasoning row {i} (Hook): a company fact needs its source URL ('company: https://...').")
+            elif kind != "applicant":
+                fails.append(f"Reasoning row {i} (Hook): source must be 'applicant' or 'company: <https URL>'.")
+            if R.norm(text.strip("\"`")) != R.norm(d["hook"]):
+                fails.append(f"Reasoning row {i} (Hook): 'Letter text' must be the whole approved hook as it stands in the letter.")
+        elif pl.startswith("bullet:"):
+            fid = facts.get(pl)
+            if fid and (kind != "resume" or ref != fid):
+                fails.append(f"Reasoning row {i} ({part}): source must be 'resume: {fid}', the bank fact the bullet copies.")
+        elif pl == "close" and kind != "fixed":
+            fails.append(f"Reasoning row {i} (Close): source must be 'fixed'.")
+    # Numbers in the hook must be in the record unless the hook cites a company source.
+    corpus = record_corpus(vault)
+    company = any(r[0].lower() == "hook" and r[2].lower().startswith("company") for r in rows if len(r) == 4)
+    for tok in sorted(set(NUM.findall(d["hook"]))):
+        tok = tok.strip(".,")
+        if tok and tok not in corpus and not company:
+            fails.append(f"Number '{tok}' in the hook is not in the record and has no company source.")
     return fails, warns
 
 
@@ -358,7 +387,7 @@ def cmd_check(a):
     for m in warns:
         print(f"  ! {m}")
     if not fails:
-        print("  Structure, length, style, record numbers and reasoning table are in order.")
+        print("  Frame, hook, bank bullets, fixed lead-in and close, style and reasoning table are in order.")
     return 1 if fails else 0
 
 

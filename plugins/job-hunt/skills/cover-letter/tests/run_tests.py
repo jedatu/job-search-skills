@@ -45,60 +45,89 @@ class T(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn("cover-letter-reasoning.md", out)
 
-    def test_invented_metric(self):
-        self.fails("cover-letter.md", "by 25%", "by 40%", "'40%' is not in the record")
+    def test_bullet_must_be_bank_wording(self):
+        self.fails("cover-letter.md", "by 25% by moving", "by 40% by moving", "not a bullet bank wording copied exactly")
+
+    def test_bullet_lost_qualifier_fails(self):
+        self.fails("cover-letter.md", "Added tracing to the telemetry pipeline and removed a retry loop that slowed it.",
+                   "Added tracing to the telemetry pipeline.", "Closest: 'Added tracing")
+
+    def test_fact_used_twice(self):
+        self.edit("cover-letter.md", "**Mentoring:** Mentored four engineers toward owning services end to end.",
+                  "**Mentoring:** Cut cloud spend by 25% by moving batch jobs to spot capacity.")
+        self.edit("cover-letter-reasoning.md", "resume: globex-mentoring", "resume: acme-cost")
+        rc, out = self.check()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("uses fact acme-cost a second time", out)
+
+    def test_bullet_row_names_its_fact(self):
+        self.fails("cover-letter-reasoning.md", "resume: acme-cost", "resume: acme-team", "must be 'resume: acme-cost'")
+
+    def test_close_is_fixed(self):
+        self.fails("cover-letter.md", "Thank you for your consideration.",
+                   "I can relocate for this role. Thank you for your consideration.", "standard close")
+
+    def test_lead_in_is_fixed(self):
+        self.fails("cover-letter.md", "what you are looking for.", "what you need.", "lead-in must be exactly")
+
+    def test_frame_must_be_summary_wording(self):
+        self.fails("cover-letter.md", "I am a software engineer and architect with 15+ years",
+                   "I am a staff engineer with 15+ years", "summary bank wording copied exactly")
+
+    def test_opening_needs_role_line(self):
+        self.fails("cover-letter.md", "That is why I am applying for your Staff Engineer role.",
+                   "I want to be your Staff Engineer.", "That is why I am applying")
+
+    def test_hook_pending_blocks(self):
+        self.edit("cover-letter.md", "Telemetry pipelines fail at the retry loop nobody watches, so I treat the design records and the tracing as one job. ", "")
+        self.fails("cover-letter-reasoning.md", "hook: approved", "hook: pending", "waiting for the applicant")
+
+    def test_no_hook_passes(self):
+        self.edit("cover-letter.md", "Telemetry pipelines fail at the retry loop nobody watches, so I treat the design records and the tracing as one job. ", "")
+        t = (self.app / "cover-letter-reasoning.md").read_text().replace("hook: approved", "hook: none")
+        t = "\n".join(l for l in t.splitlines() if not l.startswith("| Hook")) + "\n"
+        (self.app / "cover-letter-reasoning.md").write_text(t)
+        rc, out = self.check()
+        self.assertEqual(rc, 0, out)
+
+    def test_hook_none_with_text_fails(self):
+        self.fails("cover-letter-reasoning.md", "hook: approved", "hook: none", "hook is none")
+
+    def test_hook_row_must_match_letter(self):
+        self.fails("cover-letter-reasoning.md", "so I treat the design records and the tracing as one job. |",
+                   "so I treat the design records as one job. |", "whole approved hook")
+
+    def test_hook_invented_number(self):
+        self.edit("cover-letter.md", "Telemetry pipelines fail", "Most of 40 telemetry pipelines fail")
+        self.fails("cover-letter-reasoning.md", "| Telemetry pipelines fail", "| Most of 40 telemetry pipelines fail", "'40' in the hook")
 
     def test_em_dash_and_parenthetical(self):
-        self.fails("cover-letter.md", "I still write code in it.", "I still write code in it (daily).", "Parentheses")
-        self.edit("cover-letter.md", " (daily)", "")
-        self.fails("cover-letter.md", "Observability:** Added", "Observability:** — Added", "Dashes")
+        for f in ("cover-letter.md", "cover-letter-reasoning.md"):
+            self.edit(f, "as one job.", "as one job (daily).")
+        rc, out = self.check()
+        self.assertIn("Parentheses", out)
 
     def test_banned_word_and_applicant_phrase(self):
-        self.fails("cover-letter.md", "I treat the design", "I leverage the design", "'leverage'")
-        self.edit("cover-letter.md", "I leverage the design", "I treat the design")
-        self.fails("cover-letter.md", "I can work remotely", "I was laid off and can work remotely", "laid off")
+        for f in ("cover-letter.md", "cover-letter-reasoning.md"):
+            self.edit(f, "so I treat", "so I leverage")
+        rc, out = self.check()
+        self.assertIn("'leverage'", out)
 
     def test_walk_away_never_appears(self):
         self.fails("cover-letter-reasoning.md", "Why |", "Why 120000 |", "walk-away")
 
-    def test_bullet_count_and_lead_in(self):
-        self.fails("cover-letter.md", "what you are looking for.", "what you are looking for:", "lead-in")
-
-    def test_opening_rules(self):
-        self.fails("cover-letter.md", "applying for your Staff Engineer role", "applying to be your Staff Engineer", "applying to be your")
-
-    def test_close_needs_contact_and_ends_on_it(self):
-        self.fails("cover-letter.md", "casey@example.com.", "casey@example.com or by mail.", "end on the contact details")
-
     def test_signature_name(self):
         self.fails("cover-letter.md", "Kind regards,\nCasey Example", "Kind regards,\nKay Sample", "Signature name")
 
-    def test_too_long(self):
-        self.fails("cover-letter.md", "I can work remotely", "I can work remotely. " + "Words fill space here. " * 90 + "Also", "Over 350")
-
     def test_reasoning_rules(self):
-        self.fails("cover-letter-reasoning.md", "opening: C", "opening: D", "opening: A")
-        self.edit("cover-letter-reasoning.md", "opening: D", "opening: C")
-        self.fails("cover-letter-reasoning.md", "narrative: Location", "narrative: Nowhere", "not found")
-        self.edit("cover-letter-reasoning.md", "narrative: Nowhere", "narrative: Location")
-        self.fails("cover-letter-reasoning.md", "Cut cloud spend by 25%", "Cut cloud spend by half", "Letter text")
+        self.fails("cover-letter-reasoning.md", "hook: approved", "hook: maybe", "'hook: approved', 'none' or 'pending'")
+        self.edit("cover-letter-reasoning.md", "hook: maybe", "hook: approved")
+        self.fails("cover-letter-reasoning.md", "| Bullet: Mentoring |", "| Bullet: Coaching |", "Reasoning rows must be")
+        self.edit("cover-letter-reasoning.md", "| Bullet: Coaching |", "| Bullet: Mentoring |")
+        self.fails("cover-letter-reasoning.md", "| summary: s-opener |", "| applicant |", "summary: s-opener")
 
-    def test_company_fact_needs_url_and_opening_only(self):
-        self.edit("cover-letter-reasoning.md", "company_fact: no", "company_fact: yes")
-        self.edit("cover-letter-reasoning.md", "| resume: acme-cost |", "| company: nope |")
-        rc, out = self.check()
-        self.assertEqual(rc, 1)
-        self.assertIn("source URL", out)
-        self.assertIn("opening only", out)
-
-    def test_opening_rotation_same_company(self):
-        other = self.vault / "applications" / "2026-12" / "northwind-freight-principal-engineer"
-        shutil.copytree(self.app, other)
-        t = (other / "application.md").read_text().replace("role: Staff Engineer", "role: Principal Engineer")
-        (other / "application.md").write_text(t)
-        rc, out = self.check()
-        self.assertEqual(rc, 1)
-        self.assertIn("already used opening C", out)
+    def test_company_hook_needs_url(self):
+        self.fails("cover-letter-reasoning.md", "| applicant | Casey", "| company: nope | Casey", "source URL")
 
     def coedit(self, marked, after):
         m, a = self.tmp / "m.md", self.tmp / "a.md"
