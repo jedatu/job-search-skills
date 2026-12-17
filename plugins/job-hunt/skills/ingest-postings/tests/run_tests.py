@@ -31,7 +31,7 @@ class T(unittest.TestCase):
         return [json.loads(l) for f in sorted((self.vault / "postings/ledger").glob("*.jsonl")) for l in f.read_text().splitlines()]
 
     def test_new_posting_writes_note_and_ledger(self):
-        r = self.ingest([P(location="Remote, US", technologies=["Python"])])
+        r = self.ingest([P(location="Remote, US", technologies=["Python"], posted="2026-11-09T14:25:30-05:00")])
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("new 1, duplicate 0, invalid 0", r.stdout)
         notes = list((self.vault / "postings/inbox").glob("*.md"))
@@ -40,6 +40,7 @@ class T(unittest.TestCase):
         self.assertTrue(txt.startswith("---\nkey: "))
         self.assertIn('company: "Acme Robotics"', txt)
         self.assertIn("status: new", txt)
+        self.assertIn("found: 2026-12-15\nposted: 2026-11-09\n", txt)
         self.assertIn('technologies: ["Python"]', txt)
         self.assertIn('tags: ["company/acme-robotics", "skill/python"]', txt)
         self.assertTrue(txt.endswith("Lead a team.\n"))
@@ -47,6 +48,42 @@ class T(unittest.TestCase):
         self.assertEqual(list(row), list(ledger.FIELDS))
         self.assertEqual((row["found"], row["score"], row["decision"]), ("2026-12-15", None, None))
         self.assertTrue((self.vault / "postings/ledger/2026-12.jsonl").is_file())
+
+    def test_posted_date_forms(self):
+        self.assertEqual(ingest_postings.posted_date("2026-12-07T18:00:30.322+00:00"), "2026-12-07")
+        self.assertEqual(ingest_postings.posted_date(1765065600000), "2025-12-07")
+        self.assertEqual(ingest_postings.posted_date("sometime"), "")
+        self.assertEqual(ingest_postings.posted_date(None), "")
+
+    def test_backfill_posted_fills_blank_dates_only(self):
+        import backfill_posted
+        inbox = self.vault / "postings/inbox"; inbox.mkdir(parents=True, exist_ok=True)
+        (self.vault / "postings/shortlist").mkdir(parents=True, exist_ok=True)
+        def note(name, url, posted=None):
+            extra = "" if posted is None else f"posted: {posted}\n"
+            (inbox / name).write_text(f'---\nkey: k\nurl: "{url}"\nfound: 2026-12-15\n{extra}status: new\n---\nbody\n')
+        note("a.md", "https://job-boards.greenhouse.io/acme/jobs/111")
+        note("b.md", "https://jobs.ashbyhq.com/initech/9d04a633-2328-41f9-82c0-d71cb3a0ec00", posted="")
+        note("c.md", "https://job-boards.greenhouse.io/acme/jobs/222")
+        note("d.md", "https://example.com/careers/1")
+        note("e.md", "https://job-boards.greenhouse.io/acme/jobs/333", posted="2026-01-01")
+        calls = []
+        def fake(url):
+            calls.append(url)
+            if url.endswith("/jobs/111"):
+                return {"first_published": "2026-07-20T13:51:39-04:00", "updated_at": "2026-12-09T18:31:52-05:00"}
+            if "ashbyhq" in url:
+                return {"jobs": [{"id": "9d04a633-2328-41f9-82c0-d71cb3a0ec00", "publishedAt": "2026-12-07T18:00:30.322+00:00"}]}
+            return None  # closed
+        rc = backfill_posted.main(["--vault", str(self.vault)], boards=backfill_posted.Boards(fetch=fake))
+        self.assertEqual(rc, 0)
+        self.assertIn("found: 2026-12-15\nposted: 2026-07-20\nstatus", (inbox / "a.md").read_text())
+        self.assertIn("posted: 2026-12-07\n", (inbox / "b.md").read_text())
+        self.assertIn("found: 2026-12-15\nposted: \nstatus", (inbox / "c.md").read_text())
+        self.assertIn("posted: \n", (inbox / "d.md").read_text())
+        self.assertIn("posted: 2026-01-01\n", (inbox / "e.md").read_text())
+        self.assertFalse(any("333" in c for c in calls))
+        self.assertTrue((inbox / "a.md").read_text().endswith("---\nbody\n"))
 
     def test_rerun_is_duplicate_and_writes_nothing(self):
         self.ingest([P()])
@@ -149,6 +186,17 @@ class T(unittest.TestCase):
             ledger.update_line(self.vault, key, {"url": "x"})
         self.assertNotEqual(subprocess.run([sys.executable, str(SKILL / "scripts/ledger.py"), "lookup", "--vault",
                                             str(self.vault), "--key", "nope"], capture_output=True).returncode, 0)
+
+
+class NormalizeUrl(unittest.TestCase):
+    def test_session_values_stripped(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+        import ledger
+        a = ledger.normalize_url("https://careers.example.com/jobs/abc?session_id=123_456.789")
+        b = ledger.normalize_url("https://careers.example.com/jobs/abc?session_id=999&utm_source=x")
+        self.assertEqual(a, b)
+        self.assertEqual(a, "careers.example.com/jobs/abc")
+        self.assertIn("gh_jid=5", ledger.normalize_url("https://x.example.com/job/?gh_jid=5&sid=1"))
 
 
 if __name__ == "__main__":

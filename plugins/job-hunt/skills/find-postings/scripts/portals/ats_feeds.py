@@ -16,7 +16,7 @@ def _greenhouse(board, ctx):
         out.append(lib.posting(
             "greenhouse", j.get("absolute_url"), j.get("company_name") or board, j.get("title"),
             lib.strip_html(j.get("content")), location=(j.get("location") or {}).get("name"),
-            posted=j.get("updated_at") or j.get("first_published")))
+            posted=j.get("first_published") or j.get("updated_at")))
     return out, 1, "no_more_pages"
 
 

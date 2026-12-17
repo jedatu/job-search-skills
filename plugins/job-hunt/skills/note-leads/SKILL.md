@@ -5,7 +5,7 @@ description: Use on a loop on the applicant's Mac, or when asked to process the 
 
 # note-leads
 
-A helper pastes job links under NEW in a shared Apple Note. This skill turns each link into a ranked posting in the vault. The old PROCESSED table is retired: the dashboard Leads and Excluded tabs show the result. Apple Notes is only reachable on the applicant's Mac, so this skill runs there (a Claude Code session with the vault open), not in a cloud task. `scripts/note_leads.py` does the note reading, the ledger checks and the clearing.
+A helper pastes job links under NEW in a shared Apple Note. This skill turns each link into a ranked posting in the vault and moves the link to the PROCESSED table in the same note, where the helper sees the result. The dashboard Leads and Excluded tabs show it too. Apple Notes is only reachable on the applicant's Mac, so this skill runs there (a Claude Code session with the vault open), not in a cloud task. `scripts/note_leads.py` does the note reading, the ledger checks and the clearing.
 
 ## Inputs
 
@@ -21,24 +21,24 @@ A helper pastes job links under NEW in a shared Apple Note. This skill turns eac
 5. Check the same job is not already in the vault under another URL: `note_leads.py seen --vault <vault> --company "<company>" --title "<title>"`. If the same requisition is there, keep the old posting and only clear the link.
 6. Write one posting JSON line per job to `<work>/note.jsonl`, `source` `note`, with the page's own requirements and responsibilities as `text`. A closed page is ingested and its ledger decision set to `passed`, per `ingest-postings` step 2a. Run `ingest-postings` on the file, then `rank-postings` on the new keys. Rank with `profile/ranking-rubric.md`; the rank-postings skill says how.
 7. Commit only `postings/inbox`, `postings/shortlist` and `postings/ledger`. Pull, then push. Run `pipeline-dashboard` when anything was ingested.
-8. Clear what was handled: `note_leads.py clear --vault <vault> --frag <part of the link unique to it>,<next>`. It refuses a fragment that matches two entries or a link not yet in the ledger, backs up the note first, and refuses to write if the note changed since it was read. Leave unreadable links in NEW.
+8. Move what was handled to PROCESSED: `note_leads.py process --vault <vault> --keys <key>,<key> --frag <part of the NEW link unique to it>=<key>,...` (add `--expired <key>` for closed pages). It removes each named NEW entry, adds one row per key from the vault (company link and title, rank such as `74 Good`, `58 Excluded` or `Expired`, found date, status, pay, summary), skips a key whose link already has a row, and sorts the whole table by found date, newest first. It backs up the note first and refuses to write if the note changed since it was read. Leave unreadable links in NEW. `clear` still removes a NEW entry with no row, for a duplicate of an existing row.
 9. Report each new lead: company, title, score band, pay, the summary, and a link to the employer posting. Say what the person should confirm, such as a remote role's state list or Michigan eligibility. Say how many are Excluded and why. Use "they" for the helper. Say which links stay in NEW and why.
 
 ## One-time check
 
-`note_leads.py reconcile --vault <vault>` lists rows in the old PROCESSED table whose link is not in the ledger. Read-only. Ingest those the applicant wants and leave the old table as history.
+`note_leads.py reconcile --vault <vault>` lists PROCESSED rows whose link is not in the ledger. Read-only. Ingest those the applicant wants.
 
 ## Rules
 
 - Never send, apply, sign in or submit. Never write the private walk-away figure anywhere.
-- Never edit PROCESSED. Only `clear` writes to the note, and only by removing NEW entries.
+- Only `process` and `clear` write to the note. `process` adds rows and reorders PROCESSED; it never edits or deletes an existing row.
 - Only one loop at a time. Stop the old loop before starting this one.
 - A loop run with nothing under NEW prints one line and exits. It makes no commit.
 
 ## Checks
 
 - After step 6 each new key has one note and one ledger line (`ledger.py lookup`).
-- `note_leads.py check` after step 8 lists only links left on purpose.
+- `note_leads.py check` after step 8 lists only links left on purpose, and `reconcile` reports 0 rows missing from the ledger.
 - No file outside `postings/` changed.
 
 ## Tests

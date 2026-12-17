@@ -28,7 +28,8 @@ Use only Gmail search and read tools. Never call send, reply, forward, draft, la
    - Status only moves forward. A rejection can follow any open status. Ledger `outcome` is written through `ledger.py`, never directly.
    - Messages already in a note's timeline (`gmail:<id>`) are skipped, so overlapping windows are safe.
 7. Commit only `applications/`, `postings/` and `tracking/mail-checks/` for this task. Pull first, push when done.
-8. Show the report in the reply, then end with the single most important next action for the search.
+8. **Dashboard**: when the real run printed `dashboard: stale`, at least one application changed status. Run `pipeline-dashboard` after the push: rebuild and republish the same artifact. This holds in the routine too. If the artifact tools are missing, say so in the report reply.
+9. Show the report in the reply, then end with the single most important next action for the search.
 
 ## Checks
 
@@ -37,6 +38,7 @@ Use only Gmail search and read tools. Never call send, reply, forward, draft, la
 - Rerunning the same input prints `recorded 0`.
 - The report exists at `tracking/mail-checks/<date>.md`. A second run on the same day appends.
 - No email was changed. Nothing outside the paths in step 7 changed.
+- When a status changed, the dashboard artifact has a new version.
 
 ## Tests
 

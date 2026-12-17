@@ -326,6 +326,8 @@ def main():
         cnt[r["result"]] = cnt.get(r["result"], 0) + 1
     print(json.dumps({"results": res}, indent=None))
     print(f"{'dry run: ' if n.dry_run else ''}" + ", ".join(f"{k} {v}" for k, v in sorted(cnt.items())) + f", invalid {bad}; report {p}")
+    if not n.dry_run and any(r["result"] == "recorded" and r.get("changes", {}).get("status") for r in res):
+        print("dashboard: stale. Rebuild and republish it with pipeline-dashboard.")
     sys.exit(2 if bad or cnt.get("ambiguous") or cnt.get("unmatched") else 0)
 
 

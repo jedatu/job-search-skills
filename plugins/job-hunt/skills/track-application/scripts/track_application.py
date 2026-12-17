@@ -38,6 +38,7 @@ from mail_check import split_note, fm_get, fm_set, RANK, TERMINAL, OUT_RANK, app
 
 STATUSES = ("draft", "ready", "applied", "screening", "interviewing", "offer", "rejected", "withdrawn")
 STATUS_OUTCOME = {"screening": "screen", "interviewing": "interview", "offer": "offer", "rejected": "rejection"}
+DASHBOARD = "dashboard: stale. Rebuild and republish it with pipeline-dashboard."
 FIELDS = ("company", "role", "posting", "applied", "source", "status", "status_date", "next_step", "next_step_date", "contacts")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -131,6 +132,7 @@ def create(a):
     (dest / "application.md").write_text(graph_tags.retag(app, verticals, posting_text))
     ledger.update_line(v, key, {"decision": "picked"})
     note.unlink()
+    print(DASHBOARD)
 
 
 def timeline(body, line):
@@ -145,7 +147,7 @@ def update(a, allow_ready=False):
     p = find_app(v, a.app)
     fm, body = split_note(p.read_text())
     cur = fm_get(fm, "status") or "ready"
-    lines, outcome = [], None
+    lines, outcome, status_changed = [], None, False
     if a.status:
         if a.status not in STATUSES:
             die(f"status must be one of {STATUSES}")
@@ -162,6 +164,7 @@ def update(a, allow_ready=False):
                 die(f"status only moves forward: {cur} to {a.status} refused")
             fm = fm_set(fm, "status", a.status)
             fm = fm_set(fm, "status_date", day)
+            status_changed = True
             lines.append(f"- {day} {a.status}")
             if a.status == "applied" and not fm_get(fm, "applied"):
                 fm = fm_set(fm, "applied", a.applied or day)
@@ -196,6 +199,8 @@ def update(a, allow_ready=False):
     if a.dry_run:
         return
     p.write_text(f"---\n{fm}\n---\n{body}")
+    if status_changed:
+        print(DASHBOARD)
     if outcome:
         post = p.parent / "posting.md"
         key = fm_get(split_note(post.read_text())[0], "key") if post.is_file() else ""

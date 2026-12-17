@@ -27,7 +27,8 @@ Note format and rules: `references/note-format.md`.
 4. **Report** with `list [--status S] [--open] [--due DATE]`. Use `--due` with today's date to find next steps that are due. Flag any open application with no next step.
 5. **Verify**: `python3 scripts/track_application.py check --vault <vault>`. Fix each problem it prints, with the applicant's approval where it means editing a note by hand.
 6. Commit only `applications/`, `postings/inbox/`, `postings/shortlist/` and `postings/ledger/` for this task. Pull first, push when done.
-7. Close with the next action for the search: the packet step that follows, or the follow-up that is due.
+7. **Dashboard**: when any command printed `dashboard: stale`, run `pipeline-dashboard` after the push: rebuild and republish the same artifact. `create`, `ready`, `discard` and an `update` that changes status print it; an event, contact or next step alone does not. Several changes in one task need one rebuild, after the last. This step is not optional. If the artifact tools are missing, say so in the reply.
+8. Close with the next action for the search: the packet step that follows, or the follow-up that is due.
 
 ## Kit session
 
@@ -47,6 +48,7 @@ One packet per session, so the applicant can approve wording as it comes up. Nev
 - After ready: status `ready`, timeline line `checks passed, ready to submit`. A failed gate changes nothing.
 - After update: one new timeline line per change, and `status_date` matches the newest status line.
 - A second identical update changes nothing for status. No email was read or sent.
+- After any status change: the dashboard artifact has a new version that shows the new status.
 
 ## Tests
 

@@ -7,6 +7,16 @@ description: Use after a ranking run, after an application status change, or whe
 
 Builds one self-contained HTML page from the vault and publishes it as the artifact "Job search dashboard" in the Project's Library. `scripts/pipeline_dashboard.py` does all the counting. It only reads the vault. The page holds applicant data, so it is never written into this repo or the vault, and never published anywhere but a private artifact.
 
+## When it runs
+
+The dashboard must never show an old status. Rebuild and republish it, once per task after the vault push, whenever:
+
+- any script prints `dashboard: stale`: `track_application.py` `create`, `ready`, `discard` or an `update` that changes status, and `mail_check.py apply` when a message changed a status;
+- an application note's `status` is changed any other way, for example by hand at the applicant's request;
+- a ranking run, `note-leads` ingest, or a Reconsider or Discard button request finishes.
+
+A skill that changes an application's status and cannot publish says so in its reply; it never skips the rebuild silently.
+
 ## Inputs
 
 - Vault path. `profile/` must exist.
@@ -22,7 +32,7 @@ Builds one self-contained HTML page from the vault and publishes it as the artif
 
 ## What the page shows
 
-The page is light by default with a Light and Dark switch in the header; the choice is remembered per device and the system setting is ignored. Reasons show as emoji plus short text, ❌ for a skill gap and ✅ for a strong stack. Five tabs in this order: Today (target, to-dos), Applications (by week, then the list), Leads, Insights (funnel, requirements and gaps, reason codes, run health), Filtered (passed, gated and ruled out, sortable with a filter box). The URL hash `#view-<tab>` opens a tab.
+The page is light by default with a Light and Dark switch in the header; the choice is remembered per device, and the system setting and the claude.ai viewer's own theme are ignored (the page uses its own `data-jh-theme` attribute, since the viewer sets `data-theme` on the root). Reasons show as emoji plus short text, ❌ for a skill gap and ✅ for a strong stack. Five tabs in this order: Today (target, to-dos), Applications (by week, then the list), Leads, Insights (funnel, requirements and gaps, reason codes, run health), Filtered (passed, gated and ruled out, sortable with a filter box). The URL hash `#view-<tab>` opens a tab.
 
 Today against target, funnel, applied by week (Sunday to Saturday), leads to pick (shortlisted postings with no decision, best score first, with Pick and Pass buttons that copy a request), to-dos, applications list, requirements and gaps, run health, and the top reason codes with pick rate by score band. Definitions are in `references/definitions.md`. Read it before changing a number.
 
