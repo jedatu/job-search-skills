@@ -40,7 +40,7 @@ Today against target, funnel, applied by week (Sunday to Saturday), leads to pic
 
 The Reconsider button on the Filtered tab (Passed and Ruled out rows) copies "Reconsider filtered posting <key> ...: move it to the shortlist." Handle it with `rank_postings.py reinstate --vault <vault> --keys <key>`, rebuild the dashboard and republish.
 
-To-dos for a ready packet have a Discard button. It copies "Discard the packet for applications/<YYYY-MM/folder>: I am not applying." Handle that request with `track-application discard`, rebuild the dashboard, and republish.
+To-dos for a packet ready to send have a Sent button, which marks it applied today (on the web page it copies "Mark the application in applications/<YYYY-MM/folder> as applied today: I submitted it."; handle that with `track-application update --status applied`, rebuild and republish). To-dos for a ready packet have a Discard button. It copies "Discard the packet for applications/<YYYY-MM/folder>: I am not applying." Handle that request with `track-application discard`, rebuild the dashboard, and republish.
 
 Each application row has two buttons, research a follow-up and prep for an interview. A published page cannot start Project work, so the buttons copy a ready-made request to paste into the Project chat. Why, and the one other route, is in `references/button-options.md`.
 
@@ -52,7 +52,7 @@ At runtime, on the applicant's Mac, the app:
 
 - keeps its own clone of this repo's main branch in `~/.job-hunt-app/job-search-skills` and pulls it on each open, so it runs the latest merged scripts without a plugin update;
 - pulls the vault (default `~/Documents/job-search-data`, changeable in Settings) and runs `build --json` to draw the page live;
-- acts on Pass (`rank_postings.py pass`), Reconsider (`reconsider.py reopen` for Passed rows, `rank_postings.py reinstate` for Ruled out), Discard (`track_application.py discard`) and Set status (`track_application.py update --status`, after a confirm). Each action refuses to start if the files it may touch have uncommitted changes, pulls first, runs the script, commits only those paths, and pushes. If the push still fails after one merge pull, it aborts the merge, leaves the commit local and says so. It never overwrites;
+- acts on Sent on a to-do to send (`track_application.py update --status applied`), Pass (`rank_postings.py pass`), Reconsider (`reconsider.py reopen` for Passed rows, `rank_postings.py reinstate` for Ruled out), Discard (`track_application.py discard`) and Set status (`track_application.py update --status`, after a confirm). Each action refuses to start if the files it may touch have uncommitted changes, pulls first, runs the script, commits only those paths, and pushes. If the push still fails after one merge pull, it aborts the merge, leaves the commit local and says so. It never overwrites;
 - leaves Pick, Research follow-up and Prep interview as copy-a-request buttons, since they need Claude;
 - has Refresh web dashboard, which fires the on-demand scheduled task named `Rebuild web dashboard` to republish the web page from the cloud. Without that task or the connector, it offers to copy a request instead.
 
