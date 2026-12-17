@@ -115,13 +115,18 @@ class T(unittest.TestCase):
     def test_leads(self):
         (self.vault / "postings" / "shortlist").mkdir(parents=True)
         for k, sc in (("k1", 70), ("k2", 88), ("k3", 90)):
-            (self.vault / "postings" / "shortlist" / f"{k}.md").write_text(NOTE.format(key=k).replace("score: 82", f"score: {sc}"))
+            n = NOTE.format(key=k).replace("score: 82", f"score: {sc}")
+            if k == "k2":
+                n = n.replace("found: 2026-12-10\n", "found: 2026-12-10\nposted: 2026-11-16\n")
+            (self.vault / "postings" / "shortlist" / f"{k}.md").write_text(n)
         ledger.append_lines(self.vault, "2026-12", [line("k1", 70, None, []), line("k2", 88, None, []), line("k3", 90, "passed", [])])
         r, out, js = self.build()
         self.assertEqual(r.returncode, 0, r.stderr)
         d = json.loads(js.read_text())
         self.assertEqual([(l["key"], l["score"]) for l in d["leads"]], [("k2", 88), ("k1", 70)])
-        self.assertEqual({l["posting_age"] for l in d["leads"]}, {6})  # found 2026-12-10, built 2026-12-16
+        ages = {l["key"]: (l["posting_age"], l["age_found"]) for l in d["leads"]}
+        self.assertEqual(ages["k2"], (30, False))  # posted 2026-11-16, built 2026-12-16
+        self.assertEqual(ages["k1"], (6, True))  # no posted date: counts from found 2026-12-10
 
     def test_filtered_tab_and_summary(self):
         (self.vault / "postings" / "inbox").mkdir(parents=True)

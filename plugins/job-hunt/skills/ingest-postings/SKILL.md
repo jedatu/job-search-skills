@@ -10,7 +10,7 @@ The only writer of `postings/inbox/` and `postings/ledger/`. Nothing else create
 ## Inputs
 
 - Vault path.
-- A JSONL file, one posting per line, in the source contract (`find-postings/references/source-contract.md`). Schema: `references/posting.schema.json`. Required: `source`, `url`, `company`, `title`, `text`. Exception: a pasted posting (`source` `paste`) may leave `url` out when it has no public page; its key then uses a hash of its text and its ledger `url` is empty. Optional and kept: `location`, `salary`, `technologies`, `certifications`.
+- A JSONL file, one posting per line, in the source contract (`find-postings/references/source-contract.md`). Schema: `references/posting.schema.json`. Required: `source`, `url`, `company`, `title`, `text`. Exception: a pasted posting (`source` `paste`) may leave `url` out when it has no public page; its key then uses a hash of its text and its ledger `url` is empty. Optional and kept: `location`, `salary`, `technologies`, `certifications`, and `posted`, the employer's posting date, saved on the note as `posted: YYYY-MM-DD` (blank when unknown).
 - Pasted URL or text: the applicant gives one posting. Read the page or text, then write one JSONL line with `source` set to `paste` (or `mail` for an alert email's official listing). Take `company`, `title` and `text` only from what the page or paste says. Never invent a field. If one is missing, ask for it.
 
 ## Steps
@@ -32,6 +32,10 @@ Every posting and application note carries a derived `tags:` list so Obsidian's 
 
 - `python3 scripts/graph_tags.py backfill --vault <vault> [--dry-run]` retags every posting and application note and lists companies with no vertical.
 - `python3 scripts/graph_tags.py check --vault <vault>` exits 3 when any note's tags are out of date.
+
+## Posted dates
+
+`python3 scripts/backfill_posted.py --vault <vault> [--dry-run]` fills a blank or missing `posted:` on notes in `postings/inbox/`, `postings/shortlist/` and `applications/*/*/posting.md` from the board's public API: Greenhouse `first_published`, Ashby `publishedAt`, Lever `createdAt`. Closed postings and other sites keep `posted:` blank. It prints counts by outcome. Run it after a paste or note-leads ingest of board URLs, then rebuild the dashboard. Commit only the notes it changed.
 
 ## Ledger updates
 

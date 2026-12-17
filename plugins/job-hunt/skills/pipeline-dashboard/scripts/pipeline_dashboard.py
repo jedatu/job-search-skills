@@ -76,17 +76,17 @@ def load_applications(vault, today):
             sys.exit(f"{f}: no frontmatter")
         folder = f.parent
         status = fm_get(fm, "status") or "ready"
-        found, url = "", ""
+        found, posted, url = "", "", ""
         if (folder / "posting.md").is_file():
             try:
                 pfm = split_note((folder / "posting.md").read_text())[0]
-                found, url = fm_get(pfm, "found"), fm_get(pfm, "url")
+                found, posted, url = fm_get(pfm, "found"), fm_get(pfm, "posted"), fm_get(pfm, "url")
             except ValueError:
                 pass
         apps.append({
             "folder": f"{folder.parent.name}/{folder.name}", "company": fm_get(fm, "company"), "role": fm_get(fm, "role"),
             "status": status, "status_date": fm_get(fm, "status_date"), "applied": fm_get(fm, "applied"),
-            "source": fm_get(fm, "source"), "found": found, "url": url, "next_step": fm_get(fm, "next_step"), "next_step_date": fm_get(fm, "next_step_date"),
+            "source": fm_get(fm, "source"), "found": found, "posted": posted, "url": url, "next_step": fm_get(fm, "next_step"), "next_step_date": fm_get(fm, "next_step_date"),
             "contacts": parse_list(fm_get(fm, "contacts")),
             "has_resume": (folder / "resume.md").is_file(), "has_letter": (folder / "cover-letter.md").is_file(),
             "has_prep": (folder / "company-cheat-sheet.md").is_file() and (folder / "talking-points.md").is_file(),
@@ -104,7 +104,7 @@ def load_postings(vault):
                 continue
             notes.append({"key": fm_get(fm, "key"), "where": sub, "status": fm_get(fm, "status"), "company": fm_get(fm, "company"),
                           "title": fm_get(fm, "title"), "url": fm_get(fm, "url"), "location": fm_get(fm, "location"),
-                          "salary": fm_get(fm, "salary"), "found": fm_get(fm, "found"), "score": fm_get(fm, "score"),
+                          "salary": fm_get(fm, "salary"), "found": fm_get(fm, "found"), "posted": fm_get(fm, "posted"), "score": fm_get(fm, "score"),
                           "stretch": fm_get(fm, "stretch") == "true", "reasons": parse_list(fm_get(fm, "reasons")), "technologies": parse_list(fm_get(fm, "technologies")),
                           "certifications": parse_list(fm_get(fm, "certifications")), "summary": fm_get(fm, "summary")})
     return notes
@@ -195,28 +195,32 @@ def build(vault, today):
     ]
 
     def age(a):
-        f = d(a["found"])
+        """Days since the employer posted it; days since found when the posted date is unknown."""
+        f = d(a.get("posted")) or d(a["found"])
         return (today - f).days if f else None
+
+    def age_found(a):
+        return not d(a.get("posted")) and bool(d(a["found"]))
 
     todos = []
     for a in apps:
         if a["status"] == "draft":
-            todos.append({"kind": "packet", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "url": a["url"],
+            todos.append({"kind": "packet", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "age_found": age_found(a), "url": a["url"],
                           "note": "draft, not ready to submit until the checks pass"})
     for a in ready:
         missing = [n for n, ok in (("resume", a["has_resume"]), ("cover letter", a["has_letter"])) if not ok]
-        todos.append({"kind": "send" if not missing else "packet", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "url": a["url"],
+        todos.append({"kind": "send" if not missing else "packet", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "age_found": age_found(a), "url": a["url"],
                       "note": "packet ready, submit by hand" if not missing else "missing " + " and ".join(missing)})
     for a in apps:
         if a["status"] in ("screening", "interviewing") and not a["has_prep"]:
-            todos.append({"kind": "prep", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "url": a["url"], "note": "interview prep not built"})
+            todos.append({"kind": "prep", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "age_found": age_found(a), "url": a["url"], "note": "interview prep not built"})
         if a["status"] in OPEN and a["status"] not in ("draft", "ready"):
             nd = d(a["next_step_date"])
             if nd and nd <= today:
-                todos.append({"kind": "due", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "url": a["url"],
+                todos.append({"kind": "due", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "age_found": age_found(a), "url": a["url"],
                               "note": f"next step due {a['next_step_date']}: {a['next_step']}"})
             elif not a["next_step"] and a["status"] in ("screening", "interviewing", "offer"):
-                todos.append({"kind": "nonext", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "url": a["url"], "note": "no next step recorded"})
+                todos.append({"kind": "nonext", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "age_found": age_found(a), "url": a["url"], "note": "no next step recorded"})
 
     todos.sort(key=lambda t: (t["posting_age"] is None, t["posting_age"] or 0, t["company"]))
 
@@ -238,7 +242,7 @@ def build(vault, today):
     for n in notes:
         if n["status"] != "shortlisted" or n["key"] in decided or not n["score"].lstrip("-").isdigit():
             continue
-        leads.append({k: n[k] for k in ("key", "company", "title", "url", "location", "salary", "found", "stretch", "reasons", "summary")} | {"score": int(n["score"]), "posting_age": age(n)})
+        leads.append({k: n[k] for k in ("key", "company", "title", "url", "location", "salary", "found", "stretch", "reasons", "summary")} | {"score": int(n["score"]), "posting_age": age(n), "age_found": age_found(n)})
     leads.sort(key=lambda x: (-x["score"], x["company"]))
     # Filtered: every posting that is not a lead and is not in a packet. Stage: Passed (you declined it),
     # Gated (a rule dropped it before grading, no score), Ruled out (graded, then failed a hard rule).
