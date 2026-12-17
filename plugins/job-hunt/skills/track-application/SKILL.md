@@ -22,7 +22,7 @@ Note format and rules: `references/note-format.md`.
    - Marking `applied` happens only after the applicant says they submitted it. Use their date.
    - Status only moves forward. `rejected` and `withdrawn` can follow any open status and are final. A refusal exits 2; tell the applicant and do not work around it.
    - Ledger `outcome` follows status (screening, interviewing, offer, rejected) through `ledger.py`. Nothing here sets `decision` except create and discard.
-   - Other skills record packet events with `--event`, for example `cover letter drafted, opening C`.
+   - Other skills record packet events with `--event`, for example `cover letter drafted, hook pending`.
 3. **Discard** a draft or ready packet the applicant will not send: `python3 scripts/track_application.py discard --vault <vault> --app <YYYY-MM/folder> [--reason TEXT] [--date D] [--dry-run]`. It sets status `withdrawn`, clears the next step, adds a timeline line `discarded, not applying`, and changes the ledger decision from `picked` to `passed`. The folder stays in git. It refuses any application that is not `draft` or `ready`; for a sent application use `update --status withdrawn`. Do this only when the applicant says to discard it.
 4. **Report** with `list [--status S] [--open] [--due DATE]`. Use `--due` with today's date to find next steps that are due. Flag any open application with no next step.
 5. **Verify**: `python3 scripts/track_application.py check --vault <vault>`. Fix each problem it prints, with the applicant's approval where it means editing a note by hand.

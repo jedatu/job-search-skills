@@ -18,7 +18,7 @@ Install: `/plugin install job-hunt --marketplace jedatu/job-search-skills`
 | `check-resume` | Built (0.5.0). Standard library only |
 | `tailor-resume` | Built (0.5.0). Standard library only. Calls `check-resume` |
 | `build-pdf` | Built (0.6.0). Needs reportlab. Calls `check-resume` |
-| `cover-letter` | Built (0.7.0). Standard library only. Reuses `check-resume`'s parser |
+| `cover-letter` | Built (0.7.0); assembles letters from approved wording only (0.27.0). Standard library only. Reuses `check-resume`'s parser |
 | `track-application` | Built (0.8.0; 0.18.0 adds discard). Standard library only. Reuses `mail-check` and `ledger.py` helpers |
 | `outreach` | Built (0.9.0). Standard library only. Drafts only. Reuses `cover-letter` and `check-resume` helpers |
 | `review-outcomes` | Built (0.12.0). Needs PyYAML. Reuses `rank-postings`, `ingest-postings` and `mail-check` helpers. Proposes only; the applicant approves each change |
