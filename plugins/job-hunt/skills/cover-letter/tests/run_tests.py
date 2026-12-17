@@ -126,6 +126,23 @@ class T(unittest.TestCase):
         self.edit("cover-letter-reasoning.md", "| Bullet: Coaching |", "| Bullet: Mentoring |")
         self.fails("cover-letter-reasoning.md", "| summary: s-opener |", "| applicant |", "summary: s-opener")
 
+    def test_posting_quote_must_be_in_posting(self):
+        self.fails("cover-letter-reasoning.md", "| controls cloud cost |", "| keeps cloud spend low |", "'Posting' must quote")
+
+    def test_close_posting_cell_is_dash(self):
+        self.fails("cover-letter-reasoning.md", "| - | fixed", "| controls cloud cost | fixed", "Posting cell is '-'")
+
+    def test_table_shows_letter_text_and_posting_only(self):
+        r = subprocess.run([*CMD, "table", "--vault", str(self.vault), "--app", APP], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        lines = r.stdout.splitlines()
+        self.assertEqual(lines[0], "| Letter text | Posting |")
+        self.assertEqual(len(lines), 2 + 1 + 4)
+        self.assertIn("I am a software engineer", lines[2])
+        self.assertIn("The Staff Engineer sets architecture; architecture for the telemetry pipeline", lines[2])
+        self.assertIn("| **Cloud cost:** Cut cloud spend by 25% by moving batch jobs to spot capacity. | controls cloud cost |", r.stdout)
+        self.assertNotIn("resume:", r.stdout)
+
     def test_company_hook_needs_url(self):
         self.fails("cover-letter-reasoning.md", "| applicant | Casey", "| company: nope | Casey", "source URL")
 

@@ -8,13 +8,15 @@
   track_application.py list   --vault V [--status S] [--open] [--due DATE]
   track_application.py check  --vault V
   track_application.py ready  --vault V --app YYYY-MM/FOLDER [--date D] [--dry-run]
-  track_application.py wrapup --vault V --app YYYY-MM/FOLDER
+  track_application.py wrapup --vault V --app YYYY-MM/FOLDER [--library DIR]
 
 create: turns a posting note in postings/inbox/ or postings/shortlist/ into applications/YYYY-MM/<company>-<role>/
   (posting.md, application.md with status draft), sets the ledger decision to picked, and moves the note.
   YYYY-MM is the month of --date (today by default). The folder never moves after that.
 ready: draft to ready only when check-resume, the letter checks and the PDF page counts pass.
 wrapup: prints the closing links block (PDF and MD links, posting URL, LinkedIn, salary line, range math, bare number).
+        With --library DIR it copies resume and letter PDF and MD into DIR and links there, so the links open
+        from the Project's Library. Without it, links are relative to the vault.
 update: sets status (forward only; rejected and withdrawn from any open status), next step, contacts,
   and adds one timeline line. Ledger outcome follows status through ledger.py.
 Exit 0 ok, 2 refused or checks failed, 1 failure."""
@@ -22,6 +24,7 @@ import argparse
 import json
 import subprocess
 import re
+import shutil
 import sys
 from datetime import date
 from pathlib import Path
@@ -410,11 +413,25 @@ def wrapup(a):
     number = int(number)
     url = fm_get(post_fm, "url")
     out = []
+    lib = Path(a.library) if a.library else None
+    if lib:
+        lib.mkdir(parents=True, exist_ok=True)
     for label, base in (("Resume", "resume"), ("Cover letter", "cover-letter")):
-        if (d / f"{base}.md").is_file():
-            out.append(f"{label}: [PDF]({rel}/{base}.pdf) | [MD]({rel}/{base}.md)")
-        else:
+        if not (d / f"{base}.md").is_file():
             out.append(f"{label}: none")
+            continue
+        links = []
+        for ext in ("pdf", "md"):
+            src = d / f"{base}.{ext}"
+            if not src.is_file():
+                links.append(f"{ext.upper()} missing")
+                continue
+            if lib:
+                shutil.copyfile(src, lib / src.name)
+                links.append(f"[{ext.upper()}]({lib / src.name})")
+            else:
+                links.append(f"[{ext.upper()}]({rel}/{src.name})")
+        out.append(f"{label}: " + " | ".join(links))
     out += [f"Posting: {url or 'no live URL on the posting note'}", f"LinkedIn: {li.group(1)}",
             f'Salary line: "${number:,} base, flexible on total compensation and benefits."', note, f"Bare number: {number}"]
     print("\n".join(out))
@@ -442,6 +459,7 @@ def main():
     for s in (r, w):
         s.add_argument("--app", required=True)
     r.add_argument("--date")
+    w.add_argument("--library", help="copy PDFs and MDs here and link to them, e.g. /mnt/project-files/pdfs/<folder>")
     x.add_argument("--app", required=True)
     x.add_argument("--date")
     x.add_argument("--reason")

@@ -2,6 +2,7 @@
 """Checks for cover letters and their reasoning files. Standard library only.
 
   cover_letter.py check  --vault V --app applications/YYYY-MM/<company>-<role>
+  cover_letter.py table  --vault V --app applications/YYYY-MM/<company>-<role>
   cover_letter.py facts  --vault V --match WORD [--match WORD ...]
   cover_letter.py coedit --before MARKED.md --after NEW.md
 
@@ -10,6 +11,7 @@ check:  reads cover-letter.md, cover-letter-reasoning.md, posting.md and applica
         sentence, an approved hook or none, and the role line; every bullet is a bullet bank wording
         copied exactly; and the lead-in and close are the fixed wording. Writes nothing.
         Exit 0 pass, 1 fail, 2 missing file.
+table:  prints the table for the reply: each opening paragraph and bullet, and the posting's words it answers.
 facts:  lists narrative sections and bank wordings that match a word, with Locked or Open marks.
 coedit: MARKED.md holds the letter with [span]{instruction} markup. NEW.md is the result. Fails
         unless NEW.md equals MARKED.md outside the spans and no markup is left.
@@ -296,7 +298,7 @@ def check_letter(vault, app):
         if toks and not any(w[:5] in ptxt for w in toks):
             warns.append(f"Bullet label '{lab}' shares no word with the posting. Use the posting's own term.")
 
-    rf, rw = check_reasoning(vault, reasoning, d, plain, frames)
+    rf, rw = check_reasoning(vault, reasoning, d, plain, frames, posting)
     return fails + rf, warns + rw, d
 
 
@@ -304,10 +306,22 @@ def split_row(line):
     return [c.strip() for c in line.strip().strip("|").split("|")]
 
 
-def check_reasoning(vault, reasoning, d, plain, frames):
-    """Rows, in order: Opening, Hook (only when approved), one 'Bullet: <label>' per bullet, Close."""
-    fails, warns = [], []
+HEADER = ["part", "letter text", "posting", "source", "why"]
+
+
+def reasoning_rows(reasoning):
     fm, body = frontmatter(reasoning)
+    rows = [split_row(l) for l in body.splitlines()
+            if l.startswith("|") and not re.match(r"^\|[\s:|-]+\|?$", l)]
+    return fm, rows
+
+
+def check_reasoning(vault, reasoning, d, plain, frames, posting):
+    """Rows, in order: Opening, Hook (only when approved), one 'Bullet: <label>' per bullet, Close.
+
+    Posting holds the posting's exact words that the part gives evidence for. Close has '-'."""
+    fails, warns = [], []
+    fm, rows = reasoning_rows(reasoning)
     hook = fm.get("hook", "")
     if hook not in HOOK_STATES:
         fails.append("Reasoning file frontmatter needs 'hook: approved', 'none' or 'pending'.")
@@ -318,12 +332,8 @@ def check_reasoning(vault, reasoning, d, plain, frames):
         fails.append(f"hook is {hook}, but the opening has text between the frame sentence and the role line.")
     if hook == "approved" and not d["hook"]:
         fails.append("hook is approved, but the opening has no hook between the frame sentence and the role line.")
-    rows = []
-    for line in body.splitlines():
-        if line.startswith("|") and not re.match(r"^\|[\s:|-]+\|?$", line):
-            rows.append(split_row(line))
-    if not rows or [c.lower() for c in rows[0]] != ["part", "letter text", "source", "why"]:
-        fails.append("Reasoning table header must be: | Part | Letter text | Source | Why |")
+    if not rows or [c.lower() for c in rows[0]] != HEADER:
+        fails.append("Reasoning table header must be: | Part | Letter text | Posting | Source | Why |")
         return fails, warns
     rows = rows[1:]
     expect = ["Opening"] + (["Hook"] if hook == "approved" else []) \
@@ -333,12 +343,20 @@ def check_reasoning(vault, reasoning, d, plain, frames):
         fails.append("Reasoning rows must be, in order: " + ", ".join(expect) + ". Found: " + ", ".join(got))
         return fails, warns
     facts = {f"bullet: {lab}".lower(): fid for lab, fid in d["bullet_facts"] if lab}
+    ptext = R.norm(frontmatter(posting)[1]).lower()
     for i, r in enumerate(rows, 1):
-        if len(r) != 4:
-            fails.append(f"Reasoning row {i} does not have four cells.")
+        if len(r) != 5:
+            fails.append(f"Reasoning row {i} does not have five cells.")
             continue
-        part, text, source, why = r
+        part, text, quote, source, why = r
         pl = part.lower()
+        q = R.norm(quote.strip("\"`")).lower()
+        if pl == "close":
+            if q not in ("", "-"):
+                fails.append(f"Reasoning row {i} (Close): the Posting cell is '-'. The close answers nothing in the posting.")
+        elif len(q) < 12 or q not in ptext:
+            fails.append(f"Reasoning row {i} ({part}): 'Posting' must quote at least 12 characters of the posting's "
+                         "exact words that this part gives evidence for.")
         if not why:
             fails.append(f"Reasoning row {i} ({part}) has no reason. Say which posting requirement it answers.")
         t = R.norm(text.strip("\"`"))
@@ -367,7 +385,7 @@ def check_reasoning(vault, reasoning, d, plain, frames):
             fails.append(f"Reasoning row {i} (Close): source must be 'fixed'.")
     # Numbers in the hook must be in the record unless the hook cites a company source.
     corpus = record_corpus(vault)
-    company = any(r[0].lower() == "hook" and r[2].lower().startswith("company") for r in rows if len(r) == 4)
+    company = any(r[0].lower() == "hook" and r[3].lower().startswith("company") for r in rows if len(r) == 5)
     for tok in sorted(set(NUM.findall(d["hook"]))):
         tok = tok.strip(".,")
         if tok and tok not in corpus and not company:
@@ -389,6 +407,28 @@ def cmd_check(a):
     if not fails:
         print("  Frame, hook, bank bullets, fixed lead-in and close, style and reasoning table are in order.")
     return 1 if fails else 0
+
+
+def cmd_table(a):
+    """Print the table shown to the applicant: each opening paragraph or bullet, and the posting words it answers."""
+    app = Path(a.vault) / a.app
+    try:
+        letter = load(app / "cover-letter.md", "applications/.../cover-letter.md")
+        fm, rows = reasoning_rows(load(app / "cover-letter-reasoning.md", "applications/.../cover-letter-reasoning.md"))
+    except R.VaultError as e:
+        print(f"ERROR {e}")
+        return 2
+    d = parse_letter(letter)
+    q = {r[0].lower(): r[2] for r in rows[1:] if len(r) == 5}
+    opening = " ".join(R.norm(p) for p in d["opening"])
+    oq = "; ".join(x for x in (q.get("opening", ""), q.get("hook", "")) if x and x != "-")
+    print("| Letter text | Posting |\n| --- | --- |")
+    print(f"| {opening} | {oq} |")
+    for b in d["bullets"]:
+        m = re.match(r"\*\*([^*]+?):\*\*", b)
+        lab = m.group(1).lower() if m else ""
+        print(f"| {R.norm(b) if not m else b} | {q.get('bullet: ' + lab, '')} |")
+    return 0
 
 
 def cmd_facts(a):
@@ -454,6 +494,9 @@ def main(argv=None):
     c = sub.add_parser("check")
     c.add_argument("--vault", required=True)
     c.add_argument("--app", required=True, help="application folder, relative to the vault")
+    t = sub.add_parser("table")
+    t.add_argument("--vault", required=True)
+    t.add_argument("--app", required=True, help="application folder, relative to the vault")
     f = sub.add_parser("facts")
     f.add_argument("--vault", required=True)
     f.add_argument("--match", action="append", required=True)
@@ -461,7 +504,7 @@ def main(argv=None):
     e.add_argument("--before", required=True)
     e.add_argument("--after", required=True)
     a = ap.parse_args(argv)
-    return {"check": cmd_check, "facts": cmd_facts, "coedit": cmd_coedit}[a.cmd](a)
+    return {"check": cmd_check, "table": cmd_table, "facts": cmd_facts, "coedit": cmd_coedit}[a.cmd](a)
 
 
 if __name__ == "__main__":
