@@ -63,7 +63,7 @@ Example of an approved hook, after the frame sentence:
 - Labels use the posting's terms.
 - Company, role and greeting correct.
 - About 250 words, under 350.
-- The reasoning table is shown to the applicant in the reply.
+- The reply shows the two-column table from `cover_letter.py table`: letter text and the posting words it answers.
 
 ## PDF
 
