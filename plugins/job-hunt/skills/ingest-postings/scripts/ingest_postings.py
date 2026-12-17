@@ -62,6 +62,20 @@ def q(s):
     return json.dumps(s, ensure_ascii=False)  # JSON strings are valid YAML
 
 
+def posted_date(s):
+    """The employer's posting date as YYYY-MM-DD, or "" when unknown. Takes ISO text or epoch s/ms."""
+    if s in (None, ""):
+        return ""
+    s = str(s).strip()
+    try:
+        if s.isdigit():
+            n = int(s)
+            return dt.datetime.fromtimestamp(n / 1000 if n > 1e11 else n, dt.timezone.utc).date().isoformat()
+        return dt.datetime.fromisoformat(s.replace("Z", "+00:00")).date().isoformat()
+    except ValueError:
+        return ""
+
+
 def note_text(p, key, found):
     ql = lambda xs: "[" + ", ".join(q(x) for x in xs) + "]"
     head = [
@@ -74,6 +88,7 @@ def note_text(p, key, found):
         f"location: {q((p.get('location') or '').strip())}",
         f'salary: {q((p.get("salary") or "").strip())}',
         f"found: {found}",
+        f"posted: {posted_date(p.get('posted'))}",
         "status: new",
         "score:",
         "reasons: []",

@@ -32,7 +32,7 @@ A skill that changes an application's status and cannot publish says so in its r
 
 ## What the page shows
 
-The page is light by default with a Light and Dark switch in the header; the choice is remembered per device and the system setting is ignored. Reasons show as emoji plus short text, ❌ for a skill gap and ✅ for a strong stack. Five tabs in this order: Today (target, to-dos), Applications (by week, then the list), Leads, Insights (funnel, requirements and gaps, reason codes, run health), Filtered (passed, gated and ruled out, sortable with a filter box). The URL hash `#view-<tab>` opens a tab.
+The page is light by default with a Light and Dark switch in the header; the choice is remembered per device, and the system setting and the claude.ai viewer's own theme are ignored (the page uses its own `data-jh-theme` attribute, since the viewer sets `data-theme` on the root). Reasons show as emoji plus short text, ❌ for a skill gap and ✅ for a strong stack. Five tabs in this order: Today (target, to-dos), Applications (by week, then the list), Leads, Insights (funnel, requirements and gaps, reason codes, run health), Filtered (passed, gated and ruled out, sortable with a filter box). The URL hash `#view-<tab>` opens a tab.
 
 Today against target, funnel, applied by week (Sunday to Saturday), leads to pick (shortlisted postings with no decision, best score first, with Pick and Pass buttons that copy a request), to-dos, applications list, requirements and gaps, run health, and the top reason codes with pick rate by score band. Definitions are in `references/definitions.md`. Read it before changing a number.
 
