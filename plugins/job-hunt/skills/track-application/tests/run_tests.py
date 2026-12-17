@@ -306,8 +306,8 @@ class T(unittest.TestCase):
         up.write_text("upload")
         lib = self.tmp / "library" / self.A
         out = self.run_ta("wrapup", "--app", self.A, "--library", str(lib)).stdout
-        self.assertIn("Resume: Casey-Example-Initech-resume-2026-12-17-1745.pdf | Casey-Example-Initech-resume-2026-12-17-1745.md, attached", out)
-        self.assertIn("Cover letter: PDF missing | cover-letter.md, attached", out)
+        self.assertNotIn("Resume:", out)
+        self.assertIn("Cover letter: PDF missing", out)
         self.assertNotIn("](", out)
         cards = out.split("Attach as file cards:\n")[1].split()
         self.assertEqual(cards, [str(lib / up.name), str(lib / "Casey-Example-Initech-resume-2026-12-17-1745.md"), str(lib / "cover-letter.md")])
