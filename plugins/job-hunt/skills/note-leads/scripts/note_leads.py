@@ -10,7 +10,13 @@ against the vault ledger and clears links once their postings are ingested. macO
       Ledger lines for a company, to catch the same job posted under another URL.
   note_leads.py clear --vault V --frag a,b [--note NAME | --html FILE --out FILE] [--backup-dir D]
       Removes the NEW entries that contain each fragment. Each fragment must match exactly one entry
-      and its link must be in the ledger. Saves the note body to the backup folder first, and refuses to
+      and its link must be in the ledger. A link saved under the employer's URL instead is cleared with
+      <fragment>=<key>, where key is that posting's ledger key.
+  note_leads.py process --vault V --keys a,b [--frag f1=key1,f2=key2] [--expired a] [--note NAME | --html FILE --out FILE]
+      Moves handled links to PROCESSED: removes each NEW entry named in --frag (fragment=key), adds one row
+      per key built from the vault (company link and title, rank, found, status, salary, summary), then sorts
+      the whole PROCESSED table by found date, newest first, higher rank first within a day. A key that already
+      has a row (same link) is not added twice. --expired marks keys whose page was closed. Backs up first. Saves the note body to the backup folder first, and refuses to
       write if the note changed since it was read. The note is read and written; PROCESSED is never touched.
   note_leads.py reconcile --vault V [--note NAME | --html FILE]
       Read only. Lists rows of the old PROCESSED table whose link is not in the ledger.
@@ -123,16 +129,22 @@ def cmd_seen(a):
 
 def cmd_clear(a):
     by_url = ledger_by_url(a.vault)
+    keys = {d.get("key") for d in by_url.values()}
     body = read_note(a)
     pre, post = split(body)
-    for frag in [f for f in a.frag.split(",") if f]:
+    items = [f for f in a.frag.split(",") if f]
+    for item in items:
+        frag, _, key = item.partition("=")
+        if key and key not in keys:
+            sys.exit(f"key {key} is not in the ledger; nothing written")
         hits = [m for m in ENTRY.finditer(pre) if frag in html.unescape(m.group())]
         if len(hits) != 1:
             sys.exit(f"{frag!r} matches {len(hits)} NEW entries, expected 1; nothing written")
         got = links(hits[0].group())
-        missing = [u for u in got if ledger.normalize_url(u) not in by_url]
+        missing = [] if key else [u for u in got if ledger.normalize_url(u) not in by_url]
         if missing:
-            sys.exit(f"link not in the ledger yet, ingest it first: {missing[0]}; nothing written")
+            sys.exit(f"link not in the ledger yet, ingest it first: {missing[0]}; if it was saved under the employer's URL, "
+                     f"pass <fragment>=<key>; nothing written")
         pre = pre[:hits[0].start()] + pre[hits[0].end():]
     backups = Path(a.backup_dir).expanduser()
     backups.mkdir(parents=True, exist_ok=True)
@@ -141,7 +153,148 @@ def cmd_clear(a):
     if read_note(a) != body:
         sys.exit("note changed since it was read; nothing written, run again")
     write_note(a, pre + MARK + post)
-    print(f"cleared {len([f for f in a.frag.split(',') if f])} entries; backup {backups / (stamp + '-before.html')}")
+    print(f"cleared {len(items)} entries; backup {backups / (stamp + '-before.html')}")
+
+
+TD = ('<td valign="top" style="border-style: solid; border-width: 1.0px 1.0px 1.0px 1.0px; '
+      'border-color: #ccc; padding: 3.0px 5.0px 3.0px 5.0px; min-width: 70px">')
+BANDS = ((75, "Strong"), (60, "Good"), (45, "Moderate"), (0, "Weak"))
+
+
+def fm(text):
+    m = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    out = {}
+    for line in (m.group(1).splitlines() if m else []):
+        k, _, v = line.partition(":")
+        v = v.strip()
+        try:
+            out[k.strip()] = json.loads(v) if v[:1] in '"[' else v
+        except json.JSONDecodeError:
+            out[k.strip()] = v
+    return out
+
+
+def vault_notes(vault, keys):
+    """key -> frontmatter of its posting note (inbox or shortlist), and key -> applied date from application notes."""
+    notes, applied = {}, {}
+    for sub in ("inbox", "shortlist"):
+        for f in (Path(vault) / "postings" / sub).glob("*.md"):
+            d = fm(f.read_text())
+            if d.get("key") in keys:
+                notes[d["key"]] = d
+    for f in (Path(vault) / "applications").glob("**/posting.md"):
+        d = fm(f.read_text())
+        if d.get("key") in keys:
+            a = fm((f.parent / "application.md").read_text()) if (f.parent / "application.md").is_file() else {}
+            applied[d["key"]] = a.get("applied") or ""
+            notes.setdefault(d["key"], d)
+    return notes, applied
+
+
+def rank_text(led, expired):
+    if expired:
+        return "Expired"
+    sc = led.get("score")
+    reasons = led.get("reasons") or []
+    excl = any(str(r).startswith(("excl:", "gate:")) for r in reasons)
+    if not isinstance(sc, (int, float)):
+        return "0 Excluded" if excl else "0 Weak"
+    if excl:
+        return f"{int(sc)} Excluded"
+    return f"{int(sc)} " + next(n for lo, n in BANDS if sc >= lo)
+
+
+def status_text(led, applied):
+    if applied is not None and applied:
+        return f"Applied {applied}"
+    if led.get("decision") == "passed":
+        return "Passed"
+    if led.get("decision") == "picked" or applied == "":
+        return "Picked, not applied"
+    return "Not applied"
+
+
+def build_row(led, note, applied, expired):
+    e = html.escape
+    url = note.get("url") or led.get("url") or ""
+    company, title = note.get("company") or led.get("company") or "", note.get("title") or led.get("title") or ""
+    summary = " ".join((note.get("summary") or "").split()[:30])
+    status = e(status_text(led, applied))
+    if status.startswith("Applied"):
+        status = f"<b>{status}</b>"
+    first = (f'{TD}<div><u><a href="{e(url)}">{e(company)}</a></u><br></div>\n<div>{e(title)}</div>\n</td>')
+    rest = [e(rank_text(led, expired)), e(led.get("found") or note.get("found") or ""), status, e(note.get("salary") or ""), e(summary)]
+    return "<tr>" + first + "".join(f"{TD}<div>{c}</div>\n</td>" for c in rest) + "</tr>"
+
+
+def row_key(row):
+    """Sort key: found date newest first, then higher score."""
+    c = [" ".join(html.unescape(re.sub(r"<[^>]+>", " ", x)).split()) for x in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)]
+    found = c[2] if len(c) > 2 and re.fullmatch(r"\d{4}-\d{2}-\d{2}", c[2]) else "0000-00-00"
+    m = re.match(r"(\d+)", c[1]) if len(c) > 1 else None
+    return (found, int(m.group(1)) if m else -1)
+
+
+def sort_table(post):
+    rows = list(re.finditer(r"<tr>.*?</tr>", post, re.S))
+    if len(rows) < 3:
+        return post
+    head, body = rows[0], rows[1:]
+    ordered = sorted((r.group() for r in body), key=row_key, reverse=True)
+    start, end = body[0].start(), body[-1].end()
+    between = post[start:end]
+    gaps = re.sub(r"<tr>.*?</tr>", "\x00", between, flags=re.S).split("\x00")
+    if any(g.strip() for g in gaps):
+        sys.exit("PROCESSED rows are not one plain table; stop and look at the note")
+    return post[:start] + "".join(ordered) + post[end:]
+
+
+def cmd_process(a):
+    by_key = {d.get("key"): d for d in ledger_by_url(a.vault).values()}
+    for _, _, d in (ledger.read_ledger(a.vault) if ledger.ledger_dir(a.vault).is_dir() else []):
+        by_key.setdefault(d.get("key"), d)
+    keys = [k for k in a.keys.split(",") if k]
+    frags = [f.partition("=") for f in (a.frag or "").split(",") if f]
+    expired = set(k for k in (a.expired or "").split(",") if k)
+    for k in keys + [f[2] for f in frags] + list(expired):
+        if k not in by_key:
+            sys.exit(f"key {k} is not in the ledger; nothing written")
+    for f, _, k in frags:
+        if not k or k not in keys:
+            sys.exit(f"--frag {f!r} needs =<key> with a key also in --keys; nothing written")
+    notes, applied = vault_notes(a.vault, set(keys))
+    body = read_note(a)
+    pre, post = split(body)
+    for frag, _, _ in frags:
+        hits = [m for m in ENTRY.finditer(pre) if frag in html.unescape(m.group())]
+        if len(hits) != 1:
+            sys.exit(f"{frag!r} matches {len(hits)} NEW entries, expected 1; nothing written")
+        pre = pre[:hits[0].start()] + pre[hits[0].end():]
+    rows = re.findall(r"<tr>.*?</tr>", post, re.S)
+    if not rows:
+        sys.exit("PROCESSED has no table; stop and look at the note")
+    have = {ledger.normalize_url(html.unescape(u)) for r in rows[1:] for u in re.findall(r'href="([^"]+)"', r)[:1]}
+    added = 0
+    new_rows = ""
+    for k in keys:
+        led, note = by_key[k], notes.get(k, {})
+        url = note.get("url") or led.get("url") or ""
+        if url and ledger.normalize_url(url) in have:
+            continue
+        new_rows += build_row(led, note, applied.get(k), k in expired)
+        added += 1
+    last = list(re.finditer(r"<tr>.*?</tr>", post, re.S))[-1]
+    post = post[:last.end()] + new_rows + post[last.end():]
+    post = sort_table(post)
+    backups = Path(a.backup_dir).expanduser()
+    backups.mkdir(parents=True, exist_ok=True)
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    (backups / f"{stamp}-before.html").write_text(body)
+    if read_note(a) != body:
+        sys.exit("note changed since it was read; nothing written, run again")
+    write_note(a, pre + MARK + post)
+    print(f"moved {len(frags)} NEW entries, added {added} PROCESSED rows, sorted {len(rows) - 1 + added} rows newest first; "
+          f"backup {backups / (stamp + '-before.html')}")
 
 
 def cmd_reconcile(a):
@@ -162,7 +315,7 @@ def cmd_reconcile(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("check", "seen", "clear", "reconcile"):
+    for name in ("check", "seen", "clear", "process", "reconcile"):
         s = sub.add_parser(name)
         s.add_argument("--vault", required=True)
         if name != "seen":
@@ -171,14 +324,19 @@ def main():
         if name == "seen":
             s.add_argument("--company", required=True)
             s.add_argument("--title")
+        if name == "process":
+            s.add_argument("--keys", required=True)
+            s.add_argument("--frag")
+            s.add_argument("--expired")
         if name == "clear":
             s.add_argument("--frag", required=True)
+        if name in ("clear", "process"):
             s.add_argument("--out")
             s.add_argument("--backup-dir", default="~/.job-hunt/note-backups")
     a = ap.parse_args()
-    if a.cmd == "clear" and a.html and not a.out:
-        sys.exit("--html needs --out for clear")
-    {"check": cmd_check, "seen": cmd_seen, "clear": cmd_clear, "reconcile": cmd_reconcile}[a.cmd](a)
+    if a.cmd in ("clear", "process") and a.html and not a.out:
+        sys.exit(f"--html needs --out for {a.cmd}")
+    {"check": cmd_check, "seen": cmd_seen, "clear": cmd_clear, "process": cmd_process, "reconcile": cmd_reconcile}[a.cmd](a)
 
 
 if __name__ == "__main__":

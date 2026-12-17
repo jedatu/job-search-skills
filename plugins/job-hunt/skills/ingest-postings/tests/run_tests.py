@@ -188,5 +188,16 @@ class T(unittest.TestCase):
                                             str(self.vault), "--key", "nope"], capture_output=True).returncode, 0)
 
 
+class NormalizeUrl(unittest.TestCase):
+    def test_session_values_stripped(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+        import ledger
+        a = ledger.normalize_url("https://careers.example.com/jobs/abc?session_id=123_456.789")
+        b = ledger.normalize_url("https://careers.example.com/jobs/abc?session_id=999&utm_source=x")
+        self.assertEqual(a, b)
+        self.assertEqual(a, "careers.example.com/jobs/abc")
+        self.assertIn("gh_jid=5", ledger.normalize_url("https://x.example.com/job/?gh_jid=5&sid=1"))
+
+
 if __name__ == "__main__":
     unittest.main()
