@@ -58,16 +58,19 @@ class T(unittest.TestCase):
     def row(self, key):
         return next(d for _, _, d in ledger.read_ledger(self.vault) if d["key"] == key)
 
-    def make(self):
+    def make(self, draft=False):
         r = self.run_ta("create", "--key", KEY[:8], "--date", "2026-12-15")
         self.assertEqual(r.returncode, 0, r.stderr)
+        if not draft:  # most tests start from a packet that already passed the gate
+            p = self.vault / "applications/2026-12/initech-systems-staff-engineer-platform/application.md"
+            p.write_text(p.read_text().replace("status: draft", "status: ready").replace("- 2026-12-15 draft", "- 2026-12-15 ready"))
 
     def test_create(self):
-        self.make()
+        self.make(draft=True)
         t = self.app()
         self.assertIn('company: "Initech Systems"', t)
-        self.assertIn("status: ready", t)
-        self.assertTrue(t.rstrip().endswith("- 2026-12-15 ready"))
+        self.assertIn("status: draft", t)
+        self.assertTrue(t.rstrip().endswith("- 2026-12-15 draft"))
         d = self.vault / "applications/2026-12/initech-systems-staff-engineer-platform"
         self.assertIn("status: picked", (d / "posting.md").read_text())
         self.assertIn("Requisition R-77", (d / "posting.md").read_text())
@@ -133,7 +136,7 @@ class T(unittest.TestCase):
         self.run_ta("update", "--app", "initech-systems-staff-engineer-platform", "--status", "applied", "--date", "2026-12-16")
         r = self.run_ta("discard", "--app", "initech-systems-staff-engineer-platform")
         self.assertEqual(r.returncode, 2)
-        self.assertIn("only a ready packet", r.stderr)
+        self.assertIn("only a draft or ready packet", r.stderr)
         self.assertIn("status: applied", self.app())
         self.assertEqual(self.row(KEY)["decision"], "picked")
 
@@ -210,6 +213,71 @@ class T(unittest.TestCase):
         r = self.run_ta("check")
         self.assertEqual(r.returncode, 2)
         self.assertIn("is not YYYY-MM", r.stderr)
+
+    A = "initech-systems-staff-engineer-platform"
+
+    def test_draft_cannot_be_set_ready_or_sent_by_update(self):
+        self.make(draft=True)
+        for st in ("ready", "applied"):
+            r = self.run_ta("update", "--app", self.A, "--status", st)
+            self.assertEqual(r.returncode, 2, st)
+        self.assertIn("status: draft", self.app())
+
+    def test_ready_gate_fails_without_files_then_passes(self):
+        self.make(draft=True)
+        d = self.vault / "applications/2026-12" / self.A
+        r = self.run_ta("ready", "--app", self.A)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("stays draft", r.stderr)
+        self.assertIn("resume.md is missing", r.stderr)
+        self.assertIn("status: draft", self.app())
+        # a resume that is not approved wording fails check-resume
+        (d / "resume.md").write_text("# Nobody\n\n## Skills\n\nInvented Skill\n")
+        (d / "resume.pdf").write_bytes(b"/Type /Page\n/Type /Page\n")
+        r = self.run_ta("ready", "--app", self.A)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("check-resume failed", r.stderr)
+        self.assertIn("status: draft", self.app())
+
+    def test_ready_passes_with_checks_green(self):
+        # Stub the two checkers so the test covers the gate's own logic: files, PDFs, page counts.
+        self.make(draft=True)
+        d = self.vault / "applications/2026-12" / self.A
+        (d / "resume.md").write_text("x")
+        (d / "cover-letter.md").write_text("x")
+        (d / "resume.pdf").write_bytes(b"/Type /Page\n/Type /Page\n")
+        (d / "cover-letter.pdf").write_bytes(b"/Type /Page\n")
+        sys.path.insert(0, str(SKILL / "scripts"))
+        import track_application as ta
+        real = ta.subprocess.run
+        ta.subprocess.run = lambda *a, **k: subprocess.CompletedProcess(a, 0, "PASS", "")
+        try:
+            self.assertEqual(ta.gate(self.vault, d), [])
+            (d / "cover-letter.pdf").write_bytes(b"/Type /Page\n/Type /Page\n")
+            self.assertIn("cover-letter.pdf is 2 pages, not one", ta.gate(self.vault, d)[0])
+        finally:
+            ta.subprocess.run = real
+
+    def test_wrapup_block_and_salary_rule(self):
+        self.make()
+        (self.vault / "profile/criteria.yaml").write_text("salary:\n  basis: base\n  target_ask: 225000\n  threshold: 200000\n  percent_of_range: 85\n  walk_away: 111111\n")
+        post = self.vault / "applications/2026-12" / self.A / "posting.md"
+        base = post.read_text()
+        (post.parent / "resume.md").write_text("x")
+        cases = [('salary: "$175,000 - $245,000"', 235000, "85%"),  # 175000+0.85*70000=234500
+                 ('salary: "$150,000 - $190,000"', 190000, None),
+                 ('salary: "$180K-$210K"', 206000, None),
+                 ('salary: ""', 225000, None)]
+        for field, number, _ in cases:
+            post.write_text(base.replace('salary: ""', field) if field != 'salary: ""' else base)
+            r = self.run_ta("wrapup", "--app", self.A)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn(f"Bare number: {number}", r.stdout, field)
+            self.assertIn(f"${number:,} base, flexible on total compensation and benefits.", r.stdout)
+            self.assertIn("https://www.linkedin.com/", r.stdout)
+            self.assertNotIn("111111", r.stdout)
+            self.assertIn("Resume: [PDF](applications/2026-12/", r.stdout)
+        self.assertIn("Cover letter: none", self.run_ta("wrapup", "--app", self.A).stdout)
 
     def test_missing_vault_profile(self):
         r = subprocess.run([sys.executable, str(SKILL / "scripts/track_application.py"), "list", "--vault", str(self.tmp)], capture_output=True, text=True)

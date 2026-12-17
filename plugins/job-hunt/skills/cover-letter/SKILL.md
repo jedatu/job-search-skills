@@ -24,7 +24,7 @@ You draft. `scripts/cover_letter.py` checks. Every claim in a letter comes from 
 6. **Write the reasoning file** `cover-letter-reasoning.md` with its frontmatter and table, one row per opening paragraph, bullet and the close. It goes in the packet and is not shown in chat.
 7. **Run the `no-ai-tells` pass** on the opening and the bullet text only. Leave the lead-in, bold labels and close alone.
 8. **Check:** `python3 scripts/cover_letter.py check --vault <vault> --app applications/YYYY-MM/<company>-<role>`. Exit 1 lists each failure. Fix the letter or the file, never the script.
-9. **Tell the applicant** the opening used, any claim that stretches the record (keep, soften or drop), and the check result. Then give the next action: review, then `build-pdf`. Add a timeline line to `application.md` with `track-application`: `cover letter drafted, opening C`.
+9. **Tell the applicant**, in the session reply, the reasoning table (each paragraph or bullet as written, what it answers in the posting, and where it rests in the record), the opening used, any claim that stretches the record (keep, soften or drop), and the check result. Then give the next action: review, then `build-pdf`, then `track-application ready`. Add a timeline line to `application.md` with `track-application`: `cover letter drafted, opening C`.
 
 ## Coedit feedback
 

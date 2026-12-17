@@ -50,7 +50,7 @@ def resolve_app(vault, app):
 
 KINDS = ("confirmation", "rejection", "screen", "interview", "assessment", "recruiter", "incomplete", "offer", "alert", "noise")
 RESPONSE_KINDS = KINDS[:8]
-RANK = {"ready": 0, "applied": 1, "screening": 2, "interviewing": 3, "offer": 4}
+RANK = {"draft": -1, "ready": 0, "applied": 1, "screening": 2, "interviewing": 3, "offer": 4}
 TERMINAL = ("rejected", "withdrawn")
 TARGET = {"confirmation": "applied", "rejection": "rejected", "screen": "screening", "assessment": "screening",
           "recruiter": "screening", "interview": "interviewing", "offer": "offer"}

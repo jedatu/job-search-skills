@@ -17,22 +17,34 @@ Note format and rules: `references/note-format.md`.
 
 ## Steps
 
-1. **Create** on a pick: `python3 scripts/track_application.py create --vault <vault> --key <key> [--dry-run]`. It writes `posting.md` and `application.md` (status `ready`), sets the ledger decision to `picked`, and moves the posting note out of the inbox or shortlist. It refuses an existing folder. Next, hand the folder to `tailor-resume`, then `cover-letter`.
+1. **Create** on a pick: `python3 scripts/track_application.py create --vault <vault> --key <key> [--dry-run]`. It writes `posting.md` and `application.md` (status `draft`), sets the ledger decision to `picked`, and moves the posting note out of the inbox or shortlist. It refuses an existing folder. Next, run the kit session below.
 2. **Update** on a change: `python3 scripts/track_application.py update --vault <vault> --app <YYYY-MM/folder> [--status S] [--date D] [--applied D] [--next-step T] [--next-step-date D] [--contact NAME] [--event TEXT]`.
    - Marking `applied` happens only after the applicant says they submitted it. Use their date.
    - Status only moves forward. `rejected` and `withdrawn` can follow any open status and are final. A refusal exits 2; tell the applicant and do not work around it.
    - Ledger `outcome` follows status (screening, interviewing, offer, rejected) through `ledger.py`. Nothing here sets `decision` except create and discard.
    - Other skills record packet events with `--event`, for example `cover letter drafted, opening C`.
-3. **Discard** a ready packet the applicant will not send: `python3 scripts/track_application.py discard --vault <vault> --app <YYYY-MM/folder> [--reason TEXT] [--date D] [--dry-run]`. It sets status `withdrawn`, clears the next step, adds a timeline line `discarded, not applying`, and changes the ledger decision from `picked` to `passed`. The folder stays in git. It refuses any application that is not `ready`; for a sent application use `update --status withdrawn`. Do this only when the applicant says to discard it.
+3. **Discard** a draft or ready packet the applicant will not send: `python3 scripts/track_application.py discard --vault <vault> --app <YYYY-MM/folder> [--reason TEXT] [--date D] [--dry-run]`. It sets status `withdrawn`, clears the next step, adds a timeline line `discarded, not applying`, and changes the ledger decision from `picked` to `passed`. The folder stays in git. It refuses any application that is not `draft` or `ready`; for a sent application use `update --status withdrawn`. Do this only when the applicant says to discard it.
 4. **Report** with `list [--status S] [--open] [--due DATE]`. Use `--due` with today's date to find next steps that are due. Flag any open application with no next step.
 5. **Verify**: `python3 scripts/track_application.py check --vault <vault>`. Fix each problem it prints, with the applicant's approval where it means editing a note by hand.
 6. Commit only `applications/`, `postings/inbox/`, `postings/shortlist/` and `postings/ledger/` for this task. Pull first, push when done.
 7. Close with the next action for the search: the packet step that follows, or the follow-up that is due.
 
+## Kit session
+
+One packet per session, so the applicant can approve wording as it comes up. Never build packets in a batch or from a routine.
+
+1. `create` makes the folder as `draft`. A draft is not ready to submit, whatever files it holds.
+2. `tailor-resume`, then `cover-letter`, then `build-pdf`. Wording that is not in the record goes to the applicant in chat first.
+3. `python3 scripts/track_application.py ready --vault <vault> --app <YYYY-MM/folder> [--date D] [--dry-run]`. It moves `draft` to `ready` only when `resume.md`, `cover-letter.md` and both PDFs exist and are not older than their markdown, check-resume passes with a two page PDF, the letter check passes and the letter PDF is one page. A failure exits 2, lists each problem and leaves the status `draft`. `update --status ready` is refused; this is the only way. A draft cannot go to `applied`; `withdrawn` and `discard` still work.
+4. Show the applicant the change table from `tailor-resume` and the cover letter reasoning table from `cover-letter`, in the reply. Then list form questions only they can answer and any claim that stretches the record.
+5. End the reply with the closing block from `python3 scripts/track_application.py wrapup --vault <vault> --app <YYYY-MM/folder>`: resume and letter PDF and MD links, the posting URL, the LinkedIn address, the salary line, the range math and the bare number. The amount follows the salary rule in `profile/criteria.yaml`: the band top when it is under the threshold, else the greater of the percent-of-range position and the threshold, rounded to $1,000; with no band, the target ask. The walk-away figure is never read or printed.
+6. PDFs stay out of git. They are rebuilt from the markdown whenever asked, with `build-pdf`. In a cloud session with the applicant's computer linked, copy them into the packet folder on the computer with `device_commit_files`; otherwise print the rebuild command from the wrapup.
+
 ## Checks
 
 - `check` prints `0 problems`. It also flags a packet whose graph `tags:` are out of date (fix: `ingest-postings/scripts/graph_tags.py backfill`).
-- After create: one folder, one ledger decision `picked`, the posting note gone from the inbox or shortlist, one timeline line `ready`.
+- After create: one folder, one ledger decision `picked`, the posting note gone from the inbox or shortlist, one timeline line `draft`.
+- After ready: status `ready`, timeline line `checks passed, ready to submit`. A failed gate changes nothing.
 - After update: one new timeline line per change, and `status_date` matches the newest status line.
 - A second identical update changes nothing for status. No email was read or sent.
 

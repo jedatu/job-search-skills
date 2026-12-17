@@ -27,7 +27,7 @@ BLOCKED_HOSTS = ("linkedin.com", "indeed.com", "myworkdayjobs.com", "myworkday.c
 SRC = re.compile(r"\bSource:\s*(https?://\S+)\s*$")
 DATE = re.compile(r"\b\d{4}-\d{2}(-\d{2})?\b")
 FILLER = ["passionate about", "great fit", "leverage my skills", "hit the ground running", "drive results", "synergies"]
-OPEN_STATUSES = ("ready", "applied", "screening", "interviewing", "offer")
+OPEN_STATUSES = ("draft", "ready", "applied", "screening", "interviewing", "offer")
 URLS = re.compile(r"https?://\S+")
 
 
@@ -210,8 +210,8 @@ def check_all(vault, app):
     st = afm.get("status", "")
     if st in ("rejected", "withdrawn"):
         warns.append(f"application status is {st}. Prep is for a live interview.")
-    elif st == "ready":
-        warns.append("status is ready. Prep is built when an interview comes up.")
+    elif st in ("draft", "ready"):
+        warns.append(f"status is {st}. Prep is built when an interview comes up.")
     return f1 + f2, warns
 
 

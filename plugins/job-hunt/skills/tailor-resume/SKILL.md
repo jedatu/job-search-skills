@@ -23,7 +23,8 @@ You choose. `scripts/tailor_resume.py` writes the file, so every sentence and bu
 6. **Page length.** Two pages. The build prints a word count. The base for the same track is the guide. If it is longer, drop the weakest bullets, never shorten wording. After build-pdf exists, render and let check-resume count pages.
 7. **Show the changes from the base in a table:** before, after, reason. Name the header title, the base and every swapped or dropped bullet.
 8. Run the `no-ai-tells` pass on any new text. New wording is never written here. If the posting needs a sentence the banks lack, propose it in chat, get approval, add it to a bank (ask first), then rebuild.
-9. Hand off: the application folder holds `resume.md`. `cover-letter` and `build-pdf` read it. Record the file with `track-application`.
+9. One packet per session. Wording the applicant has not approved is raised in chat before it is written.
+10. Hand off: the application folder holds `resume.md`. `cover-letter` and `build-pdf` read it. Record the file with `track-application`.
 
 ## Hard limits
 

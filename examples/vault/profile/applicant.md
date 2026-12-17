@@ -3,6 +3,7 @@
 - Name: Casey Example
 - Phone: (555) 010-0100, mobile
 - Email for applications: casey@example.com
+- LinkedIn: https://www.linkedin.com/in/casey-example
 
 ## Job mail
 

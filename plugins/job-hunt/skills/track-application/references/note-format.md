@@ -9,7 +9,7 @@ role: "Staff Engineer"
 posting: "[[posting]]"
 applied:              # YYYY-MM-DD, blank until the applicant submits
 source: "greenhouse"
-status: ready         # ready | applied | screening | interviewing | offer | rejected | withdrawn
+status: draft         # draft | ready | applied | screening | interviewing | offer | rejected | withdrawn
 status_date: 2026-12-15
 next_step: ""
 next_step_date:
@@ -22,4 +22,5 @@ contacts: []          # JSON-style list of names, for example ["Pat Lee"]
 - Timeline: one line per event, `- YYYY-MM-DD <text>`, oldest first. `mail-check` lines end with `gmail:<id>`; those ids must never be removed, they make mail-check idempotent.
 - `applied` is set once: by the applicant's report or by a `mail-check` confirmation.
 - `contact.md` in the folder (written by `outreach`) holds the contact's detail; `contacts` holds only names.
-- Status order: ready, applied, screening, interviewing, offer. `rejected` and `withdrawn` are final.
+- A packet starts as `draft` and becomes `ready` only through `track_application.py ready`, which runs the checks.
+- Status order: draft, ready, applied, screening, interviewing, offer. `rejected` and `withdrawn` are final.

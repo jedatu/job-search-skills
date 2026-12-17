@@ -22,6 +22,10 @@ description: Use after tailor-resume or cover-letter, when the applicant needs t
 5. Library: add `--library <folder>` to copy each PDF as `<Name>-<application-folder>-resume|cover-letter-<date>.pdf`. In the Project, the folder is `/mnt/project-files/pdfs/<application-folder>/`. Attach the files to the reply.
 6. Tell the applicant the PDF is for uploading and that they submit by hand. Record the render with `track-application`.
 
+## Rebuild on request
+
+PDFs are never the record. When the applicant has deleted them or asks for them again, run `build_pdf.py all --vault <vault> applications/YYYY-MM/<company>-<role>` for each packet they name, then check-resume. On the applicant's Mac this writes beside the markdown. In a cloud session with the computer linked, render in the cloud and copy each PDF into the packet folder with `device_commit_files`; the page count there may differ slightly, so on a close count rebuild on the Mac.
+
 ## Layout, and why
 
 - One column, Arial (Liberation Sans, then Helvetica, when Arial is missing). Section headings centered. Employer in capitals, dates right-aligned and spelled out, the title line in bold.
