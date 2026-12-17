@@ -34,8 +34,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parents[2] / "ingest-postings" / "scripts"))
 sys.path.insert(0, str(HERE.parents[2] / "mail-check" / "scripts"))
+sys.path.insert(0, str(HERE.parents[2] / "check-resume" / "scripts"))
 import ledger  # noqa: E402
 import graph_tags  # noqa: E402
+from resume_lib import packet_pdf  # noqa: E402
 from mail_check import split_note, fm_get, fm_set, RANK, TERMINAL, OUT_RANK, app_notes, app_folder, resolve_app  # noqa: E402
 
 STATUSES = ("draft", "ready", "applied", "screening", "interviewing", "offer", "rejected", "withdrawn")
@@ -313,7 +315,7 @@ def gate(v, d):
     fails = []
     rel = d.relative_to(v)
     resume, letter = d / "resume.md", d / "cover-letter.md"
-    rpdf, lpdf = d / "resume.pdf", d / "cover-letter.pdf"
+    rpdf, lpdf = packet_pdf(d, "resume"), packet_pdf(d, "cover-letter")
     for f in (resume, letter):
         if not f.is_file():
             fails.append(f"{f.name} is missing")
@@ -336,7 +338,7 @@ def gate(v, d):
     if lpdf.is_file():
         n = len(re.findall(rb"/Type\s*/Page(?![a-zA-Z])", lpdf.read_bytes()))
         if n != 1:
-            fails.append(f"cover-letter.pdf is {n} pages, not one")
+            fails.append(f"{lpdf.name} is {n} pages, not one")
     return fails
 
 
@@ -422,8 +424,8 @@ def wrapup(a):
         if not (d / f"{base}.md").is_file():
             out.append(f"{label}: none")
             continue
-        ups = sorted(q for q in d.glob(f"*-{base}-*.pdf") if re.search(rf"-{base}-\d{{4}}-\d\d-\d\d-\d{{4}}\.pdf$", q.name))
-        pdf = ups[-1] if ups else d / f"{base}.pdf"
+        pdf = packet_pdf(d, base)
+        ups = pdf.name != f"{base}.pdf"
         if not lib:
             parts = [f"[PDF]({rel}/{pdf.name})" if pdf.is_file() else "PDF missing", f"[MD]({rel}/{base}.md)"]
             out.append(f"{label}: " + " | ".join(parts))

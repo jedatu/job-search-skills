@@ -273,6 +273,11 @@ class T(unittest.TestCase):
             self.assertEqual(ta.gate(self.vault, d), [])
             (d / "cover-letter.pdf").write_bytes(b"/Type /Page\n/Type /Page\n")
             self.assertIn("cover-letter.pdf is 2 pages, not one", ta.gate(self.vault, d)[0])
+            # Renamed upload copies are what the gate reads once the plain ones are gone.
+            (d / "resume.pdf").rename(d / "Casey-Example-Initech-resume-2026-12-17-1745.pdf")
+            (d / "cover-letter.pdf").unlink()
+            (d / "Casey-Example-Initech-cover-letter-2026-12-17-1745.pdf").write_bytes(b"/Type /Page\n")
+            self.assertEqual(ta.gate(self.vault, d), [])
         finally:
             ta.subprocess.run = real
 

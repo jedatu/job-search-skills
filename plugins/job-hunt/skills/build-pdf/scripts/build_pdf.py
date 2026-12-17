@@ -7,7 +7,8 @@ Requires: reportlab (pip install reportlab). Otherwise standard library.
   build_pdf.py letter --vault V APP_DIR_OR_cover-letter.md [--output P] [--date "Month D, YYYY"] [--library DIR]
   build_pdf.py all    --vault V APP_DIR [--library DIR]
 
-Output sits beside the markdown (resume.pdf, cover-letter.pdf) so check-resume can count pages.
+Output is rendered beside the markdown as resume.pdf or cover-letter.pdf. When the checks pass it is renamed
+to <Name>-<Company>-<kind>-YYYY-MM-DD-HHMM.pdf, the file to upload. A failing PDF keeps the plain name.
 PDFs are never committed. --library copies each PDF to a folder, named for upload.
 Exit 0 ok, 1 a check failed, 2 missing file or dependency.
 """
@@ -327,15 +328,15 @@ def upload_name(name, company, kind, when):
 
 
 def upload_copy(pdf, name, kind, lib=None):
-    """Write the upload copy beside the PDF, replacing older copies of this kind, and to lib if given."""
+    """Rename the checked PDF to its upload name, replacing older copies of this kind, and copy it to lib."""
     folder = Path(pdf).parent
     stem = f"{slug(name)}-{slug(company_of(folder))}-{kind}-"
     for old in folder.glob(stem + "*.pdf"):
         if re.fullmatch(re.escape(stem) + r"\d{4}-\d\d-\d\d-\d{4}\.pdf", old.name):
             old.unlink()
     dest = folder / upload_name(name, company_of(folder), kind, datetime.datetime.now())
-    shutil.copyfile(pdf, dest)
-    print(f"upload copy: {dest}")
+    Path(pdf).replace(dest)
+    print(f"renamed after checks: {dest}")
     if lib:
         lib = Path(lib); lib.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(dest, lib / dest.name)
@@ -362,7 +363,7 @@ def do_resume(a):
         r = subprocess.run([sys.executable, str(CHECK), "--vault", a.vault, str(src)], capture_output=True, text=True)
         print(r.stdout.strip())
         rc = rc or (1 if r.returncode else 0)
-    if out == src.with_suffix(".pdf"):
+    if rc == 0 and out == src.with_suffix(".pdf"):
         upload_copy(out, header_of(src.read_text().splitlines())[0], "resume", a.library)
     return rc
 
@@ -383,7 +384,7 @@ def do_letter(a):
         print("FAIL: letter runs past one page. Cut content. Do not shrink the type."); rc = 1
     if words >= 350:
         print("WARNING: the guide caps body words under 350.")
-    if out == src.with_suffix(".pdf"):
+    if rc == 0 and out == src.with_suffix(".pdf"):
         upload_copy(out, name, "cover-letter", a.library)
     return rc
 

@@ -242,6 +242,15 @@ def word_diff(old, new):
     return " ".join(out)
 
 
+def packet_pdf(folder, kind):
+    """The packet's PDF of a kind ('resume' or 'cover-letter'): the newest upload copy
+    <Name>-<Company>-<kind>-YYYY-MM-DD-HHMM.pdf, else the plain <kind>.pdf."""
+    folder = Path(folder)
+    ups = sorted(q for q in folder.glob(f"*-{kind}-*.pdf")
+                 if re.search(rf"-{kind}-\d{{4}}-\d\d-\d\d-\d{{4}}\.pdf$", q.name))
+    return ups[-1] if ups else folder / f"{kind}.pdf"
+
+
 def pdf_pages(pdf):
     return len(re.findall(rb"/Type\s*/Page(?![a-zA-Z])", Path(pdf).read_bytes()))
 
@@ -367,7 +376,8 @@ def check(vault, path, p=None, rl=None, pdf=None):
     if not rl["off"] and not rl["year"]:
         warns.append("applicant.md has no '## Resume checks' section, so the off-resume employer and earliest-year checks did not run.")
 
-    pdf = Path(pdf) if pdf else path.with_suffix(".pdf")
+    pdf = Path(pdf) if pdf else (path.with_suffix(".pdf") if path.with_suffix(".pdf").exists()
+                                 else packet_pdf(path.parent, path.stem))
     if pdf.exists():
         pages = pdf_pages(pdf)
         if pages != 2:

@@ -91,6 +91,13 @@ class T(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("3 pages", out)
 
+    def test_reads_renamed_upload_pdf(self):
+        pdf = self.tmp / "Casey-Example-Acme-resume-2026-12-17-1745.pdf"
+        pdf.write_bytes(b"%PDF-1.4\n/Type /Page\n/Type /Page\n/Type /Page\n")
+        rc, out = self.run_check(self.em, name="resume.md")
+        self.assertEqual(rc, 1)
+        self.assertIn("3 pages", out)
+
     def test_missing_vault_file_exits_2(self):
         (self.vault / "profile" / "bullet-bank.md").unlink()
         rc, out = self.run_check(self.em)

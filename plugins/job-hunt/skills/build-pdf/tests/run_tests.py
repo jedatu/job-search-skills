@@ -58,23 +58,27 @@ class T(unittest.TestCase):
         lib = self.tmp / "lib"
         r = self.run_cmd("letter", str(self.app), "--date", "December 15, 2026", "--library", str(lib))
         self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertEqual(pages(self.app / "cover-letter.pdf"), 1)
         names = [p.name for p in lib.iterdir()]
         self.assertEqual(len(names), 1)
         self.assertRegex(names[0], r"^Casey-Example-Acme-Robotics-cover-letter-\d{4}-\d\d-\d\d-\d{4}\.pdf$")
-        self.assertTrue((self.app / names[0]).exists())
+        self.assertEqual(pages(self.app / names[0]), 1)
+        self.assertFalse((self.app / "cover-letter.pdf").exists(), "a passing PDF is renamed, not copied")
 
     def test_upload_copy_replaces_older_one(self):
-        old = self.app / "Casey-Example-Acme-Robotics-resume-2026-01-01-0900.pdf"
+        old = self.app / "Casey-Example-Acme-Robotics-cover-letter-2026-01-01-0900.pdf"
         old.write_bytes(b"old")
-        keep = self.app / "Casey-Example-Acme-Robotics-cover-letter-2026-01-01-0900.pdf"
-        keep.write_bytes(b"letter")
-        self.run_cmd("resume", str(self.app))
-        copies = sorted(p.name for p in self.app.glob("Casey-Example-Acme-Robotics-resume-*.pdf"))
+        keep = self.app / "Casey-Example-Acme-Robotics-resume-2026-01-01-0900.pdf"
+        keep.write_bytes(b"resume")
+        self.run_cmd("letter", str(self.app), "--date", "December 15, 2026")
+        copies = sorted(p.name for p in self.app.glob("Casey-Example-Acme-Robotics-cover-letter-*.pdf"))
         self.assertEqual(len(copies), 1)
         self.assertNotEqual(copies[0], old.name)
         self.assertTrue(keep.exists())
 
+    def test_failing_pdf_keeps_plain_name(self):
+        self.run_cmd("resume", str(self.app))  # the example resume is one page, so it fails
+        self.assertTrue((self.app / "resume.pdf").exists())
+        self.assertEqual(list(self.app.glob("Casey-Example-*-resume-*.pdf")), [])
     def test_letter_too_long_fails(self):
         (self.app / "cover-letter.md").write_text("Dear Team,\n\n" + "\n\n".join(["Sentence of filler words for length. " * 12] * 14) + "\n\nThanks,\nCasey\n")
         r = self.run_cmd("letter", str(self.app))
