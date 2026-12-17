@@ -66,6 +66,16 @@ class T(unittest.TestCase):
         self.assertEqual(new.split("<div>PROCESSED</div>")[1], BODY.split("<div>PROCESSED</div>")[1])
         self.assertEqual(len(list((self.tmp / "bk").glob("*-before.html"))), 1)
 
+    def test_clear_by_key_when_saved_under_employer_url(self):
+        out = self.tmp / "out.html"
+        args = ("--html", str(self.html), "--out", str(out), "--backup-dir", str(self.tmp / "bk"))
+        r = self.run_cli("clear", "--frag", "globex/jobs/2=nokey", *args)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("not in the ledger", r.stderr)
+        r = self.run_cli("clear", "--frag", "globex/jobs/2=k1", *args)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("globex/jobs/2", out.read_text().split("<div>PROCESSED</div>")[0])
+
     def test_clear_ambiguous_fragment_refused(self):
         r = self.run_cli("clear", "--frag", "boards.example.com", "--html", str(self.html), "--out", str(self.tmp / "o.html"),
                          "--backup-dir", str(self.tmp / "bk"))

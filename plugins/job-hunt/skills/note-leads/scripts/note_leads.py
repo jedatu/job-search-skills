@@ -10,7 +10,8 @@ against the vault ledger and clears links once their postings are ingested. macO
       Ledger lines for a company, to catch the same job posted under another URL.
   note_leads.py clear --vault V --frag a,b [--note NAME | --html FILE --out FILE] [--backup-dir D]
       Removes the NEW entries that contain each fragment. Each fragment must match exactly one entry
-      and its link must be in the ledger. Saves the note body to the backup folder first, and refuses to
+      and its link must be in the ledger. A link saved under the employer's URL instead is cleared with
+      <fragment>=<key>, where key is that posting's ledger key. Saves the note body to the backup folder first, and refuses to
       write if the note changed since it was read. The note is read and written; PROCESSED is never touched.
   note_leads.py reconcile --vault V [--note NAME | --html FILE]
       Read only. Lists rows of the old PROCESSED table whose link is not in the ledger.
@@ -123,16 +124,22 @@ def cmd_seen(a):
 
 def cmd_clear(a):
     by_url = ledger_by_url(a.vault)
+    keys = {d.get("key") for d in by_url.values()}
     body = read_note(a)
     pre, post = split(body)
-    for frag in [f for f in a.frag.split(",") if f]:
+    items = [f for f in a.frag.split(",") if f]
+    for item in items:
+        frag, _, key = item.partition("=")
+        if key and key not in keys:
+            sys.exit(f"key {key} is not in the ledger; nothing written")
         hits = [m for m in ENTRY.finditer(pre) if frag in html.unescape(m.group())]
         if len(hits) != 1:
             sys.exit(f"{frag!r} matches {len(hits)} NEW entries, expected 1; nothing written")
         got = links(hits[0].group())
-        missing = [u for u in got if ledger.normalize_url(u) not in by_url]
+        missing = [] if key else [u for u in got if ledger.normalize_url(u) not in by_url]
         if missing:
-            sys.exit(f"link not in the ledger yet, ingest it first: {missing[0]}; nothing written")
+            sys.exit(f"link not in the ledger yet, ingest it first: {missing[0]}; if it was saved under the employer's URL, "
+                     f"pass <fragment>=<key>; nothing written")
         pre = pre[:hits[0].start()] + pre[hits[0].end():]
     backups = Path(a.backup_dir).expanduser()
     backups.mkdir(parents=True, exist_ok=True)
@@ -141,7 +148,7 @@ def cmd_clear(a):
     if read_note(a) != body:
         sys.exit("note changed since it was read; nothing written, run again")
     write_note(a, pre + MARK + post)
-    print(f"cleared {len([f for f in a.frag.split(',') if f])} entries; backup {backups / (stamp + '-before.html')}")
+    print(f"cleared {len(items)} entries; backup {backups / (stamp + '-before.html')}")
 
 
 def cmd_reconcile(a):
