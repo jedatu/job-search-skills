@@ -49,7 +49,7 @@ a{color:var(--acc)}.head{display:flex;justify-content:space-between;align-items:
 <section class="panel" role="tabpanel" id="panel-leads" aria-labelledby="tab-leads" hidden>
 <h2>Leads to pick</h2>
 <div class="mut" id="leadnote"></div>
-<div class="tbl"><table id="leads"><thead><tr><th>Score</th><th>Company</th><th>Title</th><th>Location</th><th>Pay</th><th>Why</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
+<div class="tbl"><table id="leads"><thead><tr><th>Score</th><th>Company</th><th>Title</th><th class="age">Posting age</th><th>Location</th><th>Pay</th><th>Why</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
 <div class="mut" id="legend">✅ strong skills · ❌ skill gap · 🎯 fit · 💰 pay · 🏭 company · 🧳 level · 📍 location · 🗣 culture · 🚧 track · 🌈 stretch · ⛔ ruled out. Hover a reason for its code.</div>
 
 </section>
@@ -127,7 +127,7 @@ $('leadnote').textContent = LN.length ? LN.length + ' shortlisted postings with 
 const lt = document.querySelector('#leads tbody');
 for (const x of LN) {
   const link = /^https:\/\//.test(x.url) ? el('a',{href:x.url,target:'_blank',rel:'noopener'},x.title) : x.title;
-  lt.append(el('tr',null,el('td',null,el('b',null,x.score),null),el('td',null,x.company),el('td',null,link),el('td',{class:'mut'},x.location),el('td',{class:'mut'},x.salary),
+  lt.append(el('tr',null,el('td',null,el('b',null,x.score),null),el('td',null,x.company),el('td',null,link),el('td',{class:'age'},x.posting_age==null?'':x.posting_age+(x.posting_age===1?' day':' days')),el('td',{class:'mut'},x.location),el('td',{class:'mut'},x.salary),
     el('td',{class:'why'},x.summary?el('div',null,x.summary):null,el('div',{class:'mut'},...(x.stretch?[el('span',{title:'stretch'},'🌈'),x.reasons.length?' · ':'']:[]),...reasonSpans(x.reasons))),
     el('td',null,el('button',{on:{click:()=>copy('Pick posting '+x.key+' ('+x.company+', '+x.title+'): create its application packet.')}},'Pick'),' ',
       el('button',{on:{click:()=>copy('Pass on posting '+x.key+' ('+x.company+', '+x.title+').')}},'Pass'))));

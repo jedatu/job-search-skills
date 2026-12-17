@@ -121,6 +121,7 @@ class T(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         d = json.loads(js.read_text())
         self.assertEqual([(l["key"], l["score"]) for l in d["leads"]], [("k2", 88), ("k1", 70)])
+        self.assertEqual({l["posting_age"] for l in d["leads"]}, {6})  # found 2026-12-10, built 2026-12-16
 
     def test_filtered_tab_and_summary(self):
         (self.vault / "postings" / "inbox").mkdir(parents=True)

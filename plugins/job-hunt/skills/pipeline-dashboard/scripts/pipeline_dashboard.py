@@ -238,7 +238,7 @@ def build(vault, today):
     for n in notes:
         if n["status"] != "shortlisted" or n["key"] in decided or not n["score"].lstrip("-").isdigit():
             continue
-        leads.append({k: n[k] for k in ("key", "company", "title", "url", "location", "salary", "found", "stretch", "reasons", "summary")} | {"score": int(n["score"])})
+        leads.append({k: n[k] for k in ("key", "company", "title", "url", "location", "salary", "found", "stretch", "reasons", "summary")} | {"score": int(n["score"]), "posting_age": age(n)})
     leads.sort(key=lambda x: (-x["score"], x["company"]))
     # Filtered: every posting that is not a lead and is not in a packet. Stage: Passed (you declined it),
     # Gated (a rule dropped it before grading, no score), Ruled out (graded, then failed a hard rule).
