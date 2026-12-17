@@ -312,7 +312,7 @@ def gate(v, d):
             fails.append(f"{f.name} is missing. Build it with build-pdf, then run ready again")
         elif md.is_file() and f.stat().st_mtime + 1 < md.stat().st_mtime:
             fails.append(f"{f.name} is older than {md.name}. Build it again")
-    skills = HERE.parents[1]
+    skills = HERE.parents[2]
     if resume.is_file() and rpdf.is_file():
         r = subprocess.run([sys.executable, str(skills / "check-resume" / "scripts" / "check_resume.py"), "--vault", str(v), str(resume)],
                            capture_output=True, text=True)
