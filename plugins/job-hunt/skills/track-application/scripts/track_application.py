@@ -8,7 +8,7 @@
   track_application.py list   --vault V [--status S] [--open] [--due DATE]
   track_application.py check  --vault V
   track_application.py ready  --vault V --app YYYY-MM/FOLDER [--date D] [--dry-run]
-  track_application.py wrapup --vault V --app YYYY-MM/FOLDER [--library DIR]
+  track_application.py wrapup --vault V --app YYYY-MM/FOLDER [--library DIR] [--folder-root PATH]
 
 create: turns a posting note in postings/inbox/ or postings/shortlist/ into applications/YYYY-MM/<company>-<role>/
   (posting.md, application.md with status draft), sets the ledger decision to picked, and moves the note.
@@ -418,6 +418,8 @@ def wrapup(a):
     url = fm_get(post_fm, "url")
     out, attach = [], []
     lib = Path(a.library) if a.library else None
+    root = a.folder_root.rstrip("/") if a.folder_root else str(v.resolve())
+    out.append(f"Folder: {root}/{rel}/")
     if lib:
         lib.mkdir(parents=True, exist_ok=True)
     for label, base in (("Resume", "resume"), ("Cover letter", "cover-letter")):
@@ -467,6 +469,8 @@ def main():
     for s in (r, w):
         s.add_argument("--app", required=True)
     r.add_argument("--date")
+    w.add_argument("--folder-root", dest="folder_root",
+                   help="the vault's path on the applicant's computer, for the Folder line; default: this vault's path")
     w.add_argument("--library", help="copy PDFs and MDs here and link to them, e.g. /mnt/project-files/pdfs/<folder>")
     x.add_argument("--app", required=True)
     x.add_argument("--date")
