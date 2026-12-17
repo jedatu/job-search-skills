@@ -16,7 +16,8 @@ create: turns a posting note in postings/inbox/ or postings/shortlist/ into appl
 ready: draft to ready only when check-resume, the letter checks and the PDF page counts pass.
 wrapup: prints the closing links block (PDF and MD links, posting URL, LinkedIn, salary line, range math, bare number).
         With --library DIR it copies resume and letter PDF and MD into DIR and links there, so the links open
-        from the Project's Library. Without it, links are relative to the vault.
+        from the Project's Library. Without it, links are absolute file:// URLs to the packet folder, for a
+        session running on the applicant's own computer.
 update: sets status (forward only; rejected and withdrawn from any open status), next step, contacts,
   and adds one timeline line. Ledger outcome follows status through ledger.py.
 Exit 0 ok, 2 refused or checks failed, 1 failure."""
@@ -430,7 +431,7 @@ def wrapup(a):
                 shutil.copyfile(src, lib / src.name)
                 links.append(f"[{ext.upper()}]({lib / src.name})")
             else:
-                links.append(f"[{ext.upper()}]({rel}/{src.name})")
+                links.append(f"[{ext.upper()}]({src.resolve().as_uri()})")
         out.append(f"{label}: " + " | ".join(links))
     out += [f"Posting: {url or 'no live URL on the posting note'}", f"LinkedIn: {li.group(1)}",
             f'Salary line: "${number:,} base, flexible on total compensation and benefits."', note, f"Bare number: {number}"]

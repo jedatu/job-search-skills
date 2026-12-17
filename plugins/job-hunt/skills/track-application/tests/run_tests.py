@@ -294,7 +294,7 @@ class T(unittest.TestCase):
             self.assertIn(f"${number:,} base, flexible on total compensation and benefits.", r.stdout)
             self.assertIn("https://www.linkedin.com/", r.stdout)
             self.assertNotIn("111111", r.stdout)
-            self.assertIn("Resume: PDF missing | [MD](applications/2026-12/", r.stdout)
+            self.assertIn(f"Resume: PDF missing | [MD]({(post.parent / 'resume.md').resolve().as_uri()})", r.stdout)
         self.assertIn("Cover letter: none", self.run_ta("wrapup", "--app", self.A).stdout)
 
     def test_wrapup_library_links_open_copies(self):
