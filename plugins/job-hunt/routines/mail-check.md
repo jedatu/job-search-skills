@@ -23,7 +23,9 @@ Run the mail check against the vault at <vault path>.
    and run the script's dry run, then the real run.
 2. Hand any official listings from alert emails to ingest-postings, then rank-postings.
 3. Commit only applications/, postings/ and tracking/mail-checks/. Pull, then push.
-4. Report in this order: needs action now (screens, interviews, assessments, incomplete notices,
+4. If the real run or rank-postings printed "dashboard: stale" or ranked anything, run pipeline-dashboard:
+   rebuild and republish the same "Job search dashboard" artifact.
+5. Report in this order: needs action now (screens, interviews, assessments, incomplete notices,
    anything unmatched), changes recorded, new postings from alerts, noise counts.
 Never send, reply to, label, archive or delete email. Never write to profile/.
 If the Gmail connector, a vault file or a host is missing, say exactly what and stop.

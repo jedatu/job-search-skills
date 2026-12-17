@@ -66,6 +66,16 @@ class T(unittest.TestCase):
         self.assertIn("status applied to rejected", rep)
         self.assertNotIn("—", rep)
 
+    def test_dashboard_line_only_on_status_change(self):
+        stale = "dashboard: stale"
+        self.assertNotIn(stale, self.run_mc([M("m1", "rejection")], "--dry-run").stdout)
+        self.assertNotIn(stale, self.run_mc([M("n1", "noise"), M("p1", "incomplete")]).stdout)
+        self.assertIn(stale, self.run_mc([M("m1", "rejection")]).stdout)
+        self.assertNotIn(stale, self.run_mc([M("m1", "rejection")]).stdout)
+        r = self.run_mc([M("i1", "interview", company="Globex Labs", role="Platform Lead"), M("a2", "rejection", company="Nowhere Inc", role="X")])
+        self.assertEqual(r.returncode, 2)
+        self.assertIn(stale, r.stdout)
+
     def test_rerun_is_idempotent(self):
         self.run_mc([M("m1", "rejection")])
         before = self.app("acme-robotics-engineering-manager")
