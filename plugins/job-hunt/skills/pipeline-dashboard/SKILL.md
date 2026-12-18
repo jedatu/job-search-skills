@@ -54,7 +54,7 @@ Each application row has two buttons, research a follow-up and prep for an inter
 
 ## The Mac app
 
-The same page also ships as a desktop app, the artifact `Job search app`, which the applicant installs from the Claude desktop app. It is a separate, private artifact from the web dashboard and holds no data: `python3 scripts/pipeline_dashboard.py app --out <scratch>/index.html --skills-repo <https URL of this repo>` writes it from `assets/dashboard.html` and `assets/app.js`. Publish it, then declare `{"desktop": {}, "mcp": {"servers": [{"server": "Claude Code Remote", "tools": ["list_triggers", "fire_trigger"]}]}}`. Republish it whenever either asset changes.
+The same page also ships as a desktop app, the artifact `Job search app`, which the applicant installs from the Claude desktop app. It is a separate, private artifact from the web dashboard and holds no data: `python3 scripts/pipeline_dashboard.py app --out <scratch>/index.html --skills-repo <https URL of this repo>` writes it from `assets/dashboard.html` and `assets/app.js`. Publish it, then declare `{"desktop": {}, "mcp": {"servers": [{"server": "Claude Code Remote", "tools": ["list_triggers", "fire_trigger"]}]}}`. Republish it whenever either asset changes. The scripts need PyYAML: unless Settings names a Python, the app makes its own venv at `~/.job-hunt-app/venv` on first open and installs PyYAML there, so nothing goes into system Python.
 
 At runtime, on the applicant's Mac, the app:
 

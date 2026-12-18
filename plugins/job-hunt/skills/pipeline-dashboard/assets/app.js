@@ -7,7 +7,7 @@ const CFG_KEY = 'jh-app-cfg';
 const RANKS = {draft:0, ready:1, applied:2, screening:3, interviewing:4, offer:5};
 
 function appCfg(){let c={};try{c=JSON.parse(localStorage.getItem(CFG_KEY)||'{}');}catch(e){}
-  return {vault:c.vault||'~/Workspaces/job-search-data', python:c.python||'python3'};}
+  return {vault:c.vault||'~/Workspaces/job-search-data', python:(c.python==='python3'?'':c.python)||''};}  // 'python3' was the old default: treat it as unset
 function sq(s){return "'"+String(s).replace(/'/g,"'\\''")+"'";}
 function firstLine(t){return String(t||'').trim().split('\n')[0];}
 function lastLine(t){const l=String(t||'').trim().split('\n');return l[l.length-1]||'';}
@@ -79,7 +79,9 @@ function makeApp(desktop){
     if(!home) home=await desktop.os.homedir();
     const c=appCfg();
     const vault=c.vault.replace(/^~(?=\/|$)/,home);
-    return {vault, skills:home+'/.job-hunt-app/job-search-skills', py:c.python,
+    // Blank Python setting: the app's own venv with PyYAML, made on first open, so nothing goes into system Python.
+    const own=!c.python, py=own?home+'/.job-hunt-app/venv/bin/python':c.python.replace(/^~(?=\/|$)/,home);
+    return {vault, skills:home+'/.job-hunt-app/job-search-skills', py, own,
       git:`git --git-dir=${sq(vault+'/.git')} --work-tree=${sq(vault)} -c gc.auto=0 -c maintenance.auto=false`};
   }
   const script=(p,rel)=>p.skills+'/plugins/job-hunt/skills/'+rel;
@@ -91,6 +93,7 @@ function makeApp(desktop){
     try{
       const p=await paths(), notes=[];
       $('built').textContent='Updating the scripts and pulling the vault…';
+      await ensurePython(p);
       let r=await sh(`if [ -d ${sq(p.skills+'/.git')} ]; then git -C ${sq(p.skills)} pull --ff-only -q; else mkdir -p ${sq(home+'/.job-hunt-app')} && git clone -q --depth 1 ${sq(SKILLS_REPO)} ${sq(p.skills)}; fi`,home);
       if(r.code!==0){
         if(!await desktop.fs.exists(p.skills+'/plugins')) throw new Error('Could not get the job-hunt scripts from '+SKILLS_REPO+':\n'+(r.stderr||r.stdout).trim());
@@ -112,6 +115,17 @@ function makeApp(desktop){
       if(notes.length) banner(notes.join('\n'),done&&notes.length===1?'ok':'warn');
     }catch(e){banner(String(e.message||e),'bad',el('button',{on:{click:()=>location.reload()}},'Try again'));if(!rendered)$('built').textContent='';}
     finally{busy=false;setBusy(false);}
+  }
+
+  // The scripts need PyYAML. With no Python set, keep a venv at ~/.job-hunt-app/venv and install it there once.
+  async function ensurePython(p){
+    let r=await sh(`${sq(p.py)} -c 'import yaml'`,home);
+    if(r.code===0) return;
+    if(!p.own) throw new Error('The Python in Settings ('+p.py+') cannot import PyYAML, which the scripts need. Clear the setting to let the app use its own Python, or install PyYAML for it.\n'+(r.stderr||r.stdout).trim());
+    $('built').textContent='Setting up the app\'s Python with PyYAML (one time)…';
+    const venv=home+'/.job-hunt-app/venv';
+    r=await sh(`mkdir -p ${sq(home+'/.job-hunt-app')} && { [ -x ${sq(venv+'/bin/python')} ] || python3 -m venv ${sq(venv)}; } && ${sq(venv+'/bin/python')} -m pip install -q --disable-pip-version-check pyyaml`,home);
+    if(r.code!==0) throw new Error('Could not set up the app\'s Python at '+venv+':\n'+(r.stderr||r.stdout).trim()+'\nOr set a Python that has PyYAML in Settings.');
   }
 
   // Pull, run one script, commit only the paths it may touch, push. Stops rather than overwrite.
@@ -190,7 +204,7 @@ function showSettings(){
   const v=el('input',{value:c.vault,'aria-label':'Vault folder'}), py=el('input',{value:c.python,'aria-label':'Python command'});
   box.replaceChildren(el('b',null,'Settings'),
     el('label',null,'Vault folder (a git clone of the vault)',v),
-    el('label',null,'Python command (needs PyYAML)',py),
+    el('label',null,'Python command. Leave blank for the app\'s own Python with PyYAML, kept in ~/.job-hunt-app/venv',py),
     el('button',{on:{click:()=>{localStorage.setItem(CFG_KEY,JSON.stringify({vault:v.value.trim(),python:py.value.trim()}));location.reload();}}},'Save and reload'),
     el('button',{on:{click:()=>{box.hidden=true;}}},'Close'));
   box.hidden=false;
