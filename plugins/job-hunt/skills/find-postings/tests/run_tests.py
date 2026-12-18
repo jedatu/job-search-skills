@@ -43,6 +43,41 @@ class T(unittest.TestCase):
         drops = {k for x in runs for k in x["dropped"]}
         self.assertEqual(drops, {"title:not_in_keep", "age:too_old", "pay:band_short", "missing:url"})
         self.assertFalse((self.vault / "postings/inbox").exists())
+        em = next(x for x in rows if x["title"] == "Engineering Manager, Platform")
+        self.assertEqual((em["salary"], em["pay_min"], em["pay_max"]), ("$180,000 - $240,000 USD", 180000, 240000))
+
+    def test_greenhouse_pay_from_structured_ranges(self):
+        from portals import ats_feeds
+        j = {"pay_input_ranges": [
+            {"min_cents": 17500000, "max_cents": 24500000, "currency_type": "USD"},
+            {"min_cents": 15000000, "max_cents": 21000000, "currency_type": "USD"},
+            {"min_cents": 9000000, "max_cents": 12000000, "currency_type": "EUR"}]}
+        self.assertEqual(ats_feeds.greenhouse_pay(j, ""), ("$150,000 - $245,000 USD", 150000, 245000))
+
+    def test_greenhouse_pay_from_content_dash_variants(self):
+        from portals import ats_feeds
+        # Greenhouse sends content HTML-escaped; the pay box renders spans around an &mdash; divider.
+        box = ('&lt;div class="title"&gt;US Base Salary Pay Range&lt;/div&gt;&lt;div class="pay-range"&gt;'
+               '&lt;span&gt;$175,000&lt;/span&gt;&lt;span class="divider"&gt;&amp;mdash;&lt;/span&gt;'
+               '&lt;span&gt;$245,000 USD&lt;/span&gt;&lt;/div&gt;')
+        self.assertEqual(ats_feeds.greenhouse_pay({}, lib.strip_html(box)), ("$175,000—$245,000 USD", 175000, 245000))
+        for text, want in [("Pay Range $175,000 - $245,000 USD", (175000, 245000)),
+                           ("Pay Range: $175,000 – $245,000", (175000, 245000)),
+                           ("Base pay $180K to $220K per year", (180000, 220000)),
+                           ("between $150,000 and 190,000 annually", (150000, 190000))]:
+            got = ats_feeds.greenhouse_pay({}, text)
+            self.assertEqual(got[1:], want, text)
+        self.assertEqual(ats_feeds.greenhouse_pay({}, "$45 - $60 per hour. Raised $20M."), (None, None, None))
+        self.assertEqual(ats_feeds.greenhouse_pay({}, "New hire equity: $32,000-$48,000"), (None, None, None))
+        self.assertEqual(ats_feeds.greenhouse_pay({}, "Range $175,120 - $218,9003"), (None, None, None))  # malformed amount
+        self.assertEqual(ats_feeds.greenhouse_pay({}, "Sign-on bonus $20,000 - $30,000; base $150,000 - $190,000")[1:],
+                         (150000, 190000))
+
+    def test_posting_writes_salary_from_numbers(self):
+        p = lib.posting("lever", "u", "c", "t", "x", pay_min=120000, pay_max=140000)
+        self.assertEqual(p["salary"], "$120,000 - $140,000 USD")
+        self.assertNotIn("salary", lib.posting("jsearch", "u", "c", "t", "x", pay_min=40, pay_max=55))
+        self.assertEqual(lib.posting("ashby", "u", "c", "t", "x", salary="$1", pay_max=200000)["salary"], "$1")
 
     def test_missing_fixture_is_error_stop_and_exit_2(self):
         r = self.run_cli("--out", str(self.tmp / "o"), "--portal", "lever", env={"JOBHUNT_FIXTURES": str(self.tmp)})
