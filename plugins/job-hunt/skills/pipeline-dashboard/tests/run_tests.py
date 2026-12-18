@@ -159,6 +159,7 @@ class T(unittest.TestCase):
         w = json.loads(js.read_text())["weeks"]
         self.assertEqual([(x["start"], x["end"], x["count"]) for x in w],
                          [("2026-12-20", "2026-12-26", 0), ("2026-12-13", "2026-12-19", 1), ("2026-12-06", "2026-12-12", 2)])
+        self.assertTrue(all("url" in x for wk in w for x in wk["apps"]))
 
     def test_data_is_escaped(self):
         a = self.vault / "applications" / "2026-12" / "acme-robotics-staff-engineer" / "application.md"
