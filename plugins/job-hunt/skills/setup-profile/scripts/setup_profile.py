@@ -27,7 +27,7 @@ DIRS = [
     "applications", "reviews", "prep-materials", "linkedin", "communication", "tracking/mail-checks",
 ]
 REQUIRED = ["applicant.md", "career-narrative.md", "criteria.yaml", "searches.yaml",
-            "portals.yaml", "resume-em.md", "bullet-bank.md", "summary-bank.md"]
+            "portals.yaml", "skills.yaml", "resume-em.md", "bullet-bank.md", "summary-bank.md"]
 OPTIONAL = ["resume-ic.md", "career-index.md", "companies.yaml", "application-answers.md", "coaching-notes.md", "ranking-rubric.md"]
 PORTALS = {"greenhouse", "lever", "ashby", "ats_search", "aggregator", "indeed_connector"}
 PROVIDERS = {"jsearch", "jobspipe"}
@@ -190,6 +190,23 @@ def check_companies(d, r):
             r.err(f"profile/companies.yaml: {name}: type must be tech or non_tech")
 
 
+def check_skills(d, r):
+    skills = d.get("skills")
+    if not isinstance(skills, dict) or not skills:
+        r.err("profile/skills.yaml: rate at least one technology under skills:")
+        return
+    seen = {}
+    for name, e in skills.items():
+        if not isinstance(e, dict) or e.get("level") not in ("strong", "some", "none") or e.get("kind") not in ("language", "platform"):
+            r.err(f"profile/skills.yaml: {name}: needs level strong, some or none and kind language or platform")
+            continue
+        for n in [name] + list(e.get("aliases") or []):
+            k = str(n).strip().lower()
+            if k in seen and seen[k] != name:
+                r.err(f"profile/skills.yaml: {n} names both {seen[k]} and {name}")
+            seen[k] = name
+
+
 def check_narrative(text, r):
     heads = re.split(r"^### ", text, flags=re.M)[1:]
     if not heads:
@@ -265,7 +282,8 @@ def check(a):
         check_applicant(txt("applicant.md"), r)
     crit = None
     for name, fn in (("criteria.yaml", check_criteria), ("searches.yaml", check_searches),
-                     ("portals.yaml", check_portals), ("companies.yaml", check_companies)):
+                     ("portals.yaml", check_portals), ("companies.yaml", check_companies),
+                     ("skills.yaml", check_skills)):
         if (prof / name).is_file():
             d = load_yaml(prof / name, r)
             if d is not None:

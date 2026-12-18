@@ -180,6 +180,84 @@ class T(unittest.TestCase):
         self.assertIn('technologies: ["Python"]', note)
         self.assertEqual(self.queue(), {})
 
+    def note(self):
+        return next(iter(list((self.vault / "postings/shortlist").glob("*.md")) + list((self.vault / "postings/inbox").glob("*.md"))))
+
+    def one(self, **j):
+        self.ingest([P(1)])
+        k = next(iter(self.queue().values()))["key"]
+        r = self.apply([{"key": k, "dims": DIMS(80), "reasons": ["align:track"], **j}])
+        return k, r
+
+    def test_required_none_is_a_gap_preferred_is_not(self):
+        k, r = self.one(technologies=["Go", "Rust", "Terraform", "Elixir"], preferred=["Terraform"])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        led = self.ledger(k)
+        self.assertIn("skills:missing:rust", led["reasons"])
+        self.assertNotIn("skills:missing:terraform", led["reasons"])
+        self.assertEqual(led["score"], 80)
+        self.assertIn("Elixir", r.stdout)  # unrated, listed for the applicant
+        self.assertIn('tech_preferred: ["Terraform"]', self.note().read_text())
+
+    def test_core_language_at_some_caps_the_score(self):
+        k, r = self.one(technologies=["TS", "Go"], core=["TS"])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        led = self.ledger(k)
+        self.assertEqual(led["score"], 59)
+        self.assertIn("skills:core_some:typescript", led["reasons"])
+        self.assertTrue(list((self.vault / "postings/inbox").glob("*.md")))
+
+    def test_core_platform_at_some_or_core_at_none_is_excluded(self):
+        for core, code in ((["k8s"], "excl:core:kubernetes"), (["Kotlin"], "excl:core:kotlin")):
+            with self.subTest(core=core):
+                self.setUp()
+                k, r = self.one(technologies=core + ["Go"], core=core)
+                led = self.ledger(k)
+                self.assertIn(code, led["reasons"])
+                self.assertEqual(led["score"], 80)
+                self.assertTrue(list((self.vault / "postings/inbox").glob("*.md")))
+
+    def test_core_strong_is_fine(self):
+        k, r = self.one(technologies=["golang"], core=["golang"])
+        self.assertEqual(self.ledger(k)["score"], 80)
+        self.assertTrue(list((self.vault / "postings/shortlist").glob("*.md")))
+
+    def test_agent_may_not_write_skill_gap_codes(self):
+        k, r = self.one(reasons=["skills:missing:go"], technologies=["Go"])
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("set by the script", r.stderr)
+
+    def test_preferred_must_be_in_technologies(self):
+        k, r = self.one(technologies=["Go"], preferred=["Rust"])
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("not in technologies", r.stderr)
+
+    def test_retag_replaces_gaps_and_keeps_score(self):
+        k, r = self.one(technologies=["Rust"])
+        self.assertIn("skills:missing:rust", self.ledger(k)["reasons"])
+        f = self.tmp / "t.jsonl"
+        f.write_text(json.dumps({"key": k, "technologies": ["Rust", "Python"], "preferred": ["Rust"], "core": ["Python"]}) + "\n")
+        r = self.run_rank("retag", "--input", str(f))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        led = self.ledger(k)
+        self.assertNotIn("skills:missing:rust", led["reasons"])
+        self.assertEqual(led["score"], 80)
+        self.assertEqual(led["reasons"][0], "align:track")
+        f.write_text(json.dumps({"key": k, "technologies": ["Kafka", "Python"], "core": ["Kafka"]}) + "\n")
+        r = self.run_rank("retag", "--input", str(f))
+        self.assertIn("excl:core:kafka", self.ledger(k)["reasons"])
+        self.assertTrue(list((self.vault / "postings/inbox").glob("*.md")))
+        self.assertIn("newly excluded 1", r.stdout)
+
+    def test_retag_lowers_a_shortlisted_score_to_the_cap(self):
+        k, r = self.one(technologies=["TypeScript"])
+        f = self.tmp / "t.jsonl"
+        f.write_text(json.dumps({"key": k, "technologies": ["TypeScript"], "core": ["TypeScript"]}) + "\n")
+        r = self.run_rank("retag", "--input", str(f))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.ledger(k)["score"], 59)
+        self.assertIn("status: new", self.note().read_text())
+
     def test_band_from_text_when_salary_blank(self):
         self.ingest([P(1, text="Build things. Raised $40M.\n\nUS Base Salary Pay Range$175,000\u2014$245,000 USD")])
         j = next(iter(self.queue().values()))

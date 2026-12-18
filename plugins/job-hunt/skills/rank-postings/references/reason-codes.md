@@ -12,14 +12,13 @@ Set by the agent in a judgment line:
 | `gate:clearance` | Needs a security clearance the applicant lacks |
 | `gate:sponsorship_needed` | Posting requires something the applicant's work authorization does not meet |
 | `gate:non_us` | Set by the script from the location; the agent sets it only when the text shows it (for example "must live in Canada") |
-| `skills:missing:<tech>` | A must-have technology the record lacks |
 | `skills:strong` | Core stack matches closely |
 | `exp:mgmt_years` | Asks for more people-management years than the narrative supports |
 | `exp:level` | Level above or below the record |
 | `align:track` | Fits the EM or IC track well |
 | `align:domain` | In-scope domain match |
 | `track:mismatch` | Title or duties belong to neither track |
-| `excl:stack` | The role's main work is a stack the rubric rules out (primary language, embedded or firmware, Kubernetes as the main work). Keeps the score, marks the posting Excluded, never shortlisted |
+| `excl:stack` | The role's main work is a stack the rubric rules out that `profile/skills.yaml` cannot express, such as embedded or firmware. Keeps the score, marks the posting Excluded, never shortlisted |
 | `excl:language` | The posting needs a language the applicant lacks. Same treatment as `excl:stack` |
 | `culture:signal` | A culture sign worth noting, good or bad, said in the note |
 
@@ -28,6 +27,9 @@ Set by the script, never by the agent:
 | Code | Meaning |
 |---|---|
 | `gate:title_dropped` | Title matches `titles_drop` in `searches.yaml` |
+| `skills:missing:<tech>` | A required (not preferred) technology the applicant rates none in `profile/skills.yaml` |
+| `skills:core_some:<tech>` | The main work of the job is a language the applicant rates some. Caps the total score at `skills.core_some_cap` |
+| `excl:core:<tech>` | The main work of the job is a platform the applicant rates some, or anything rated none. Keeps the score, marks the posting Excluded |
 | `gate:keyword` | A `keywords.exclude` word is in the title or text |
 | `loc:relocation`, `loc:home_hybrid`, `loc:home_onsite`, `loc:unverified` | Location adjustment applied; `unverified` means country could not be read |
 | `excl:pay` | Band top is below `pay.floor`. Keeps the score, marks the posting Excluded, never shortlisted |

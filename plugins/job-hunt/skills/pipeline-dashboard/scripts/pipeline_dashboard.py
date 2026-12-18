@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Pipeline dashboard builder. Standard library only. Reads a vault, writes one self-contained HTML file.
+"""Pipeline dashboard builder. Reads a vault, writes one self-contained HTML file. Standard library, plus
+PyYAML to read profile/skills.yaml through rank-postings' skill_levels.py.
 
   pipeline_dashboard.py build --vault V --out FILE [--today YYYY-MM-DD] [--json FILE]
   pipeline_dashboard.py app --out FILE --skills-repo URL
 
 Reads applications/*/*/application.md, postings/{inbox,shortlist}/*.md, postings/ledger/*.jsonl,
-postings/runs/*.jsonl and profile/ (to tell which technologies and certifications the record holds).
+postings/runs/*.jsonl and profile/ (skills.yaml for skill levels; the record's text for certifications).
 Writes only FILE (and --json if given). Put FILE outside the public repo: it holds applicant data.
 Exit 0 ok, 1 failure."""
 import argparse
@@ -21,6 +22,8 @@ sys.path.insert(0, str(HERE.parents[1] / "ingest-postings" / "scripts"))
 sys.path.insert(0, str(HERE.parents[1] / "mail-check" / "scripts"))
 import ledger  # noqa: E402
 from mail_check import split_note, fm_get  # noqa: E402
+sys.path.insert(0, str(HERE.parents[1] / "rank-postings" / "scripts"))
+import skill_levels  # noqa: E402
 
 TARGET_MIN, TARGET_MAX = 3, 5
 ORDER = ["draft", "ready", "applied", "screening", "interviewing", "offer", "rejected", "withdrawn"]
@@ -116,6 +119,7 @@ def load_postings(vault):
                           "title": fm_get(fm, "title"), "url": fm_get(fm, "url"), "location": fm_get(fm, "location"),
                           "salary": fm_get(fm, "salary"), "found": fm_get(fm, "found"), "posted": fm_get(fm, "posted"), "score": fm_get(fm, "score"),
                           "stretch": fm_get(fm, "stretch") == "true", "reasons": parse_list(fm_get(fm, "reasons")), "technologies": parse_list(fm_get(fm, "technologies")),
+                          "tech_preferred": parse_list(fm_get(fm, "tech_preferred")), "tech_core": parse_list(fm_get(fm, "tech_core")),
                           "certifications": parse_list(fm_get(fm, "certifications")), "summary": fm_get(fm, "summary")})
     return notes
 
@@ -129,19 +133,46 @@ def profile_text(vault):
     return "\n".join(parts).lower()
 
 
-def requirements(notes, ledger_rows, held_text):
+def requirements(notes, held_text, levels):
+    """Both boxes come from the same notes and the same rule: technologies with how they are asked and the
+    applicant's level from profile/skills.yaml, and the gaps rank-postings derived from them."""
     def held(name):
         return bool(re.search(r"(?<![a-z0-9])" + re.escape(name.lower()) + r"(?![a-z0-9])", held_text))
-    out = {}
-    for field in ("technologies", "certifications"):
-        c = Counter(x.strip() for n in notes for x in n[field] if x.strip())
-        out[field] = [{"name": k, "count": v, "held": held(k)} for k, v in c.most_common(15)]
-    miss = Counter()
-    for r in ledger_rows:
-        for code in r.get("reasons") or []:
-            if code.startswith("skills:missing:"):
-                miss[code.split(":", 2)[2]] += 1
-    out["missing_from_reasons"] = [{"name": k, "count": v} for k, v in miss.most_common(15)]
+    tech = {}
+    for n in notes:
+        pref = {skill_levels.norm(t) for t in n["tech_preferred"]}
+        core = {skill_levels.norm(t) for t in n["tech_core"]}
+        seen = set()
+        for t in n["technologies"]:
+            t = t.strip()
+            if not t:
+                continue
+            e = skill_levels.lookup(levels, t)
+            name = e["name"] if e else t
+            k = skill_levels.norm(name)
+            if k in seen:
+                continue
+            seen.add(k)
+            r = tech.setdefault(k, {"name": name, "count": 0, "required": 0, "preferred": 0, "core": 0,
+                                    "level": e["level"] if e else "unrated"})
+            r["count"] += 1
+            nt = skill_levels.norm(t)
+            r["core" if nt in core else "preferred" if nt in pref else "required"] += 1
+    out = {"technologies": sorted(tech.values(), key=lambda r: (-r["count"], r["name"].lower()))[:15]}
+    c = Counter(x.strip() for n in notes for x in n["certifications"] if x.strip())
+    out["certifications"] = [{"name": k, "count": v, "held": held(k)} for k, v in c.most_common(15)]
+    names = {skill_levels.slug(e["name"]): e["name"] for e in levels.values()}
+    gaps = {}
+    for n in notes:
+        for code in n["reasons"]:
+            for prefix, field in (("skills:missing:", "missing"), ("skills:core_some:", "core_some"), ("excl:core:", "core_excluded"),
+                                  ("override:core:", "core_excluded")):
+                if code.startswith(prefix):
+                    name = code[len(prefix):]
+                    g = gaps.setdefault(name, {"name": names.get(name, name), "count": 0, "missing": 0, "core_some": 0, "core_excluded": 0})
+                    g["count"] += 1
+                    g[field] += 1
+    out["gaps"] = sorted(gaps.values(), key=lambda g: (-g["count"], g["name"].lower()))[:15]
     return out
 
 
@@ -237,7 +268,8 @@ def build(vault, today):
     fam = Counter()
     for r in rows:
         for code in r.get("reasons") or []:
-            fam[code if not code.startswith("skills:missing") else "skills:missing"] += 1
+            m = re.match(r"(skills:missing|skills:core_some|excl:core|override:core):", code)
+            fam[m.group(1) if m else code] += 1
     reasons = [{"code": k, "n": v} for k, v in fam.most_common(12)]
     bands = []
     for label, lo, hi in BANDS:
@@ -289,7 +321,7 @@ def build(vault, today):
                                 "packets_complete": len(packet_ok), "sent_today": len(sent_today), "sent_week": len(sent_week),
                                 "week_start": week_start.isoformat()},
         "funnel": funnel, "leads": leads, "filtered": filtered, "weeks": weekly(sent, today), "applications": apps_sorted, "todos": todos,
-        "requirements": requirements(notes, rows, profile_text(vault)),
+        "requirements": requirements(notes, profile_text(vault), skill_levels.load(vault)),
         "run_health": run_health(vault), "reasons": reasons, "bands": bands,
         "counts": {"applications": len(apps), "ledger": len(rows), "posting_notes": len(notes), "leads": len(leads), "filtered": len(filtered), "filtered_stages": dict(stage_counts)},
     }

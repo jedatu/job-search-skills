@@ -71,7 +71,7 @@ together.
 
 - `profile/`, the only folder that holds applicant facts: `applicant.md`, `career-narrative.md`,
   `career-index.md`, `resume-em.md`, `resume-ic.md`, `bullet-bank.md`, `summary-bank.md`,
-  `criteria.yaml`, `ranking-rubric.md` (optional), `note-leads.yaml` (optional), `searches.yaml`, `portals.yaml`, `application-answers.md`
+  `criteria.yaml`, `skills.yaml`, `ranking-rubric.md` (optional), `note-leads.yaml` (optional), `searches.yaml`, `portals.yaml`, `application-answers.md`
 - `postings/inbox/`, `postings/shortlist/`, `postings/ledger/YYYY-MM.jsonl`,
   `postings/runs/YYYY-MM.jsonl`. There is no full-text archive of postings.
 - `applications/YYYY-MM/<company>-<role>/` with `application.md`, `posting.md`, `resume.md`,

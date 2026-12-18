@@ -14,10 +14,11 @@ All counts come from the vault. Nothing is stored between builds.
 | To-do: Prep interview | Status `screening` or `interviewing` without both `company-cheat-sheet.md` and `talking-points.md` |
 | To-do: Due | Open note whose `next_step_date` is today or earlier |
 | To-do: Set next step | Screening, interviewing or offer with no `next_step` |
-| Technologies, certifications asked for | Counts of `technologies` and `certifications` in notes still in `postings/inbox/` and `postings/shortlist/`. Picked postings leave those folders, so these counts describe the live pool |
+| Technologies asked for | Count of postings naming each technology in `technologies`, in notes still in `postings/inbox/` and `postings/shortlist/` (the live pool), with how many name it as core or preferred, and the applicant's level from `profile/skills.yaml`: strong, some, none, or not rated. Aliases fold into the `skills.yaml` name |
+| Certifications asked for | Count of `certifications` in the same notes; "in profile" means the name appears in the record's text |
 | In profile | The name appears as a whole word in `profile/` applicant, narrative, bases or banks. It means mentioned, not claimed: a narrative line saying a skill stays off the resume still counts. Treat it as a prompt to check |
-| Skills the ranking found missing | Ledger reasons `skills:missing:<tech>`, counted over every ranked posting |
-| Top reason codes | Ledger reasons counted by code, with every `skills:missing:*` folded into one |
+| Gaps from those requirements | In the same notes, reasons `skills:missing:<tech>` (required, rated none), `skills:core_some:<tech>` (core language rated some, score capped) and `excl:core:<tech>` or `override:core:<tech>` (core, Excluded). The rank-postings script derives these from the same lists and levels, so the two boxes agree |
+| Top reason codes | Ledger reasons counted by code, with each of `skills:missing:*`, `skills:core_some:*`, `excl:core:*` and `override:core:*` folded into one |
 | Pick rate by band | Picked divided by picked plus passed among scored postings in the band. Postings with no decision are left out of the rate |
 | Run health | The latest `run_id` in `postings/runs/`. A query whose stop reason is not `no_more_pages`, `max_pages`, `complete` or `done` is listed as not finished cleanly |
 | Leads to pick | Notes in `postings/shortlist/` and `postings/inbox/` with status `shortlisted`, a score, and no ledger decision. Best score first |
@@ -25,4 +26,4 @@ All counts come from the vault. Nothing is stored between builds.
 | Applied by week | Application notes with an `applied` date, grouped Sunday to Saturday, newest week first, with empty weeks between the first application and this week shown |
 | Posting age | Days from the employer's posting date, `posted`, to the build date: the application's `posting.md` for to-dos, the posting note for leads. When `posted` is blank, days from `found`, shown with a *. Blank when `found` is missing. To-dos sort by posting age, youngest first, blank last |
 | Posting link | The `url` in the application's `posting.md`. A posting with no `https` URL, such as a pasted one, shows as plain text |
-| Why column | Reason codes shown as an emoji for the prefix plus the detail: `skills:missing:<tech>` is ❌ and the tech, `skills:strong` is ✅ strong, align 🎯, pay 💰, company 🏭, exp 🧳, loc 📍, culture 🗣, track 🚧, gate 🚫, and the stretch flag 🌈. Underscores become spaces. The code is in the hover text. An unknown prefix shows the raw code |
+| Why column | Reason codes shown as an emoji for the prefix plus the detail: `skills:missing:<tech>` is ❌ and the tech, `skills:core_some:<tech>` is ⚠️ core and the tech, capped, `excl:core:<tech>` is 🚫 core and the tech (↩️ when overridden), `skills:strong` is ✅ strong, align 🎯, pay 💰, company 🏭, exp 🧳, loc 📍, culture 🗣, track 🚧, gate 🚫, and the stretch flag 🌈. Underscores become spaces. The code is in the hover text. An unknown prefix shows the raw code |

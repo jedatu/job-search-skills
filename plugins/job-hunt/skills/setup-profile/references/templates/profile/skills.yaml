@@ -1,0 +1,6 @@
+# Skill levels, read by rank-postings and pipeline-dashboard. One line per technology postings ask for.
+# level: strong | some | none. Only a strong skill can be the main work of a job.
+# kind: language | platform. A core language at "some" caps a posting's score; a core platform at "some" is Excluded.
+# aliases: other names postings use. Example:
+#   Kubernetes: {level: some, kind: platform, aliases: [k8s]}
+skills: {}

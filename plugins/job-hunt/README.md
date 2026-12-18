@@ -16,7 +16,7 @@ sessions that clone this repo read the skills from `main` and need no install.
 |---|---|
 | `find-postings` | Built (0.1.0; 0.38.0 reads Greenhouse pay bands and writes `salary` from portal pay numbers) |
 | `ingest-postings` | Built (0.2.0; 0.9.1 lets a pasted posting omit its URL; 0.16.0 adds `--refresh-text` and the read-the-page rule for leads). Standard library only |
-| `rank-postings` | Built (0.3.1; 0.20.0 requires a reason on every ungated judgment; 0.21.0 adds the ranking rubric, Excluded postings, the one-line summary and the preferred-relocation discount; 0.38.0 reads the band from the posting text when `salary` is blank). Needs PyYAML. Reuses `find-postings` `pay_band.py` |
+| `rank-postings` | Built (0.3.1; 0.20.0 requires a reason on every ungated judgment; 0.21.0 adds the ranking rubric, Excluded postings, the one-line summary and the preferred-relocation discount; 0.38.0 reads the band from the posting text when `salary` is blank; 0.40.0 tags required, preferred and core technologies and derives gaps from `profile/skills.yaml`, with `retag` for older postings). Needs PyYAML. Reuses `find-postings` `pay_band.py` |
 | `note-leads` | Built (0.21.0, renamed from a person-named skill in 0.22.0). Standard library only. Runs on the applicant's Mac because it reads an Apple Note. Reuses `ingest-postings` helpers |
 | `mail-check` | Built (0.4.0; 0.28.0 prints `dashboard: stale` on a status change). Standard library only. Needs the Gmail connector |
 | `check-resume` | Built (0.5.0). Standard library only |
@@ -27,7 +27,7 @@ sessions that clone this repo read the skills from `main` and need no install.
 | `outreach` | Built (0.9.0). Standard library only. Drafts only. Reuses `cover-letter` and `check-resume` helpers |
 | `review-outcomes` | Built (0.12.0). Needs PyYAML. Reuses `rank-postings`, `ingest-postings` and `mail-check` helpers. Proposes only; the applicant approves each change |
 | `reconsider` | Built (0.13.0). Needs PyYAML. Reuses `rank-postings` and `ingest-postings` helpers |
-| `pipeline-dashboard` | Built (0.37.0 adds to-do Details with the wrap-up and local file buttons in the Mac app; 0.36.0 adds the installable Mac app that acts on the vault; 0.28.0 rebuilds after every application status change; 0.25.0 replaces the Excluded tab with a sortable Filtered tab of passed, gated and ruled-out postings; 0.21.0 adds the summary line; 0.20.0, leads, weeks, tabs, posting age, discard, emoji reasons). Standard library only. Reuses `ingest-postings` and `mail-check` helpers. Publishing needs the artifact tools |
+| `pipeline-dashboard` | Built (0.37.0 adds to-do Details with the wrap-up and local file buttons in the Mac app; 0.36.0 adds the installable Mac app that acts on the vault; 0.28.0 rebuilds after every application status change; 0.25.0 replaces the Excluded tab with a sortable Filtered tab of passed, gated and ruled-out postings; 0.21.0 adds the summary line; 0.20.0, leads, weeks, tabs, posting age, discard, emoji reasons; 0.40.0 shows skill levels and derived gaps). Needs PyYAML to read `profile/skills.yaml`. Reuses `ingest-postings` and `mail-check` helpers. Publishing needs the artifact tools |
 | `company-prep` | Built (0.11.0). Standard library only. Reuses `cover-letter` and `check-resume` helpers. Needs web search; never opens LinkedIn, Indeed or Workday |
 | `setup-profile` | Built (0.14.0). Needs PyYAML. Calls `check-resume`. Scaffolds the vault, validates `profile/` |
 

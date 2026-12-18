@@ -113,6 +113,8 @@ function reasonText(code){
   const parts=code.split(':'), pre=parts[0], rest=parts.slice(1).join(':').replace(/_/g,' ');
   if(pre==='skills'&&parts[1]==='missing')return parts.length>2?'❌ '+parts.slice(2).join(':'):'❌ missing skills';
   if(pre==='skills'&&parts[1]==='strong')return '✅ strong';
+  if(pre==='skills'&&parts[1]==='core_some')return '⚠️ core '+parts.slice(2).join(':')+' capped';
+  if((pre==='excl'||pre==='override')&&parts[1]==='core')return (pre==='excl'?'🚫':'↩️')+' core '+parts.slice(2).join(':');
   if(ICON[pre])return ICON[pre]+(rest?' '+rest:'');
   return code;
 }
@@ -237,9 +239,12 @@ function list(title,rows,fmt,empty){const c=el('div',{class:'card'},el('b',null,
   if(!rows.length)c.append(el('div',{class:'mut'},empty)); for(const r of rows)c.append(el('div',null,...fmt(r))); return c;}
 const R=D.requirements;
 $('req').append(
-  list('Technologies asked for',R.technologies,r=>[r.name+' ',el('span',{class:'mut'},'×'+r.count+' '),el('span',{class:r.held?'ok':'warn'},r.held?'in profile':'not in profile')],'No technologies recorded on postings yet.'),
+  list('Technologies asked for',R.technologies,r=>{const how=[];if(r.core)how.push(r.core+' core');if(r.preferred)how.push(r.preferred+' preferred');
+    const lv={strong:['ok','strong'],some:['warn','some'],none:['bad','none'],unrated:['mut','not rated']}[r.level]||['mut',r.level];
+    return [r.name+' ',el('span',{class:'mut'},'×'+r.count+(how.length?' ('+how.join(', ')+')':'')+' '),el('span',{class:lv[0]},lv[1])];},'No technologies recorded on postings yet.'),
   list('Certifications asked for',R.certifications,r=>[r.name+' ',el('span',{class:'mut'},'×'+r.count+' '),el('span',{class:r.held?'ok':'warn'},r.held?'in profile':'not in profile')],'No certifications recorded on postings yet.'),
-  list('Skills the ranking found missing',R.missing_from_reasons,r=>['❌ '+r.name+' ',el('span',{class:'mut'},'×'+r.count)],'None.'));
+  list('Gaps from those requirements',R.gaps,r=>{const how=[];if(r.missing)how.push(r.missing+' required');if(r.core_some)how.push(r.core_some+' core, capped');if(r.core_excluded)how.push(r.core_excluded+' core, excluded');
+    return ['❌ '+r.name+' ',el('span',{class:'mut'},'×'+r.count+' ('+how.join(', ')+')')];},'None.'));
 
 $('rank').append(
   list('Top reason codes',D.reasons,r=>[el('span',{title:r.code},reasonText(r.code)),' ',el('span',{class:'mut'},'×'+r.n)],'No reasons recorded.'),

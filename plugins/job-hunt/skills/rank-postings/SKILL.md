@@ -9,7 +9,7 @@ Scores postings that `ingest-postings` wrote. Judgment (the four dimensions) com
 
 ## Inputs
 
-- Vault path. Profile files: `applicant.md`, `career-index.md` and the sections of `career-narrative.md` the posting touches, `resume-em.md`, `resume-ic.md`, `criteria.yaml`, `searches.yaml`, and `companies.yaml` when `scoring_overrides.company.non_tech_bonus` is above 0.
+- Vault path. Profile files: `skills.yaml` (the applicant's skill levels, see Requirements below), `applicant.md`, `career-index.md` and the sections of `career-narrative.md` the posting touches, `resume-em.md`, `resume-ic.md`, `criteria.yaml`, `searches.yaml`, and `companies.yaml` when `scoring_overrides.company.non_tech_bonus` is above 0.
 - `profile/ranking-rubric.md` when it exists: the applicant's scoring guide. Read it with the profile. Its Technical, Experience, Career and Behavioral anchors set the `technical`, `experience`, `alignment` and `culture` scores (Career is `alignment`, Behavioral is `culture`), and its Excluded rules decide the `excl:` codes below. When the rubric exists, `culture` is the Behavioral score and may use what the posting says about the work itself, not only its culture text.
 - Defaults: `references/defaults.yaml`. `criteria.yaml` `scoring_overrides` merges over them.
 - Reason codes: `references/reason-codes.md`.
@@ -21,21 +21,38 @@ Scores postings that `ingest-postings` wrote. Judgment (the four dimensions) com
 3. Read the profile once. Then for each queued posting read its note and write one judgment line to `<work>/judgments.jsonl`:
    - **Gates, no score.** Put a code in `gates` when the posting is in a domain the profile marks out of scope, hits a stated deal-breaker, needs a clearance, or restricts work to people outside the US. A gated posting needs no `dims`. The script adds `gate:non_us`, `gate:title_dropped` and `gate:keyword` itself; check its location reading when the country or work mode is `unknown` (a bare "United States" says nothing about remote) and the text settles it, and set `country` or `work_mode` in the line to correct it.
    - **Dimensions, each 0 to 100.** Weights are 30% technical, 25% experience, 30% alignment, 15% culture.
-     - `technical`: must-haves against the record. One or two learnable gaps still score 60 to 79. Each gap gets a `skills:missing:<tech>` reason.
+     - `technical`: must-haves against the record and the levels in `skills.yaml`. One or two learnable gaps still score 60 to 79. Never write `skills:missing`, `skills:core_some` or `excl:core` codes: the script derives them from the lists below.
      - `experience`: level and years asked, and people-management years required against the applicant's management tenure in the narrative. Never claim more than the narrative marks Locked.
      - `alignment`: EM or IC track fit and in-scope domains. Staff and Lead IC titles are realistic mainly at non-tech companies, so score them with that in mind at tech companies. Senior Software Engineer is in scope.
      - `culture`: from the posting text only. 50 when it says nothing. Do not browse the web to rank.
-   - `excl:stack` or `excl:language` in `reasons` when the rubric's Excluded rules apply (primary stack ruled out, language the applicant lacks). Still give `dims`: an Excluded posting keeps its score. The script adds `excl:pay` when the whole posted band is under `pay.floor`.
+   - `excl:stack` or `excl:language` in `reasons` when the rubric's Excluded rules apply (primary stack ruled out, language the applicant lacks). A core tech the applicant lacks is Excluded by the script, so `excl:stack` is for what `skills.yaml` cannot say, such as embedded or firmware work. Still give `dims`: an Excluded posting keeps its score. The script adds `excl:pay` when the whole posted band is under `pay.floor`.
    - `summary`: 30 words or fewer, shaped `Location. FIT: a, b. GAP: c, d.` Required for every ungated posting; the script rejects it otherwise. Never list two sides of one trait as both a fit and a gap. For a remote role that names states, say whether Michigan is allowed.
    - `stretch: true` when the level or a requirement is above the record but the posting is worth a try.
-   - `technologies` and `certifications`: what the posting requires, as named in it.
-   - `reasons`: at least one agent code for every ungated posting, such as `skills:strong`, `skills:missing:<tech>`, `align:track`, `align:domain`, `exp:level`. The script rejects an ungated line with none, because the dashboard shows these as the posting's Why. Fill `technologies` too.
+   - `technologies`: every technology the posting names, required or nice to have, as named in it. `preferred`: the ones it marks as nice to have (preferred, bonus, a plus, familiarity with). `core`: the one or two that are the main work of the job, such as Python for a data science role, Kotlin for an Android role, Kubernetes for a platform role. Most postings have no core: a tech in a list of several is not core. When the posting accepts any one of several ("Java or Kotlin", "Go, Python or similar", "some or all of our stack") and the applicant rates one of them strong or some, mark the others preferred. Both are subsets of `technologies`. `certifications`: as named.
+   - `reasons`: at least one agent code for every ungated posting, such as `skills:strong`, `align:track`, `align:domain`, `exp:level`. The script rejects an ungated line with none, because the dashboard shows these as the posting's Why. Fill `technologies` too.
    - Pay is not a dimension. Never put pay or relocation in `reasons`; the script does.
 4. `python3 scripts/rank_postings.py apply --vault <vault> --input <work>/judgments.jsonl --dry-run`, read the counts, then the same without `--dry-run`. Exit 2 means some lines were rejected; fix them and apply again. Valid lines are already written.
-5. The script writes, per posting: `score`, `reasons`, `stretch`, `technologies`, `certifications`, `criteria_v` and `status` in the note, and the same score, reasons and `criteria_v` on the ledger line through `ledger.py`. Also `summary`. A score at or above `shortlist_min` (default 60) moves the note from `postings/inbox/` to `postings/shortlist/` with `status: shortlisted`, unless the posting is Excluded: a note with any `excl:` reason stays in the inbox with its score and shows on the dashboard Excluded tab. Gated postings stay in the inbox with no score.
+5. The script writes, per posting: `score`, `reasons`, `stretch`, `technologies`, `tech_preferred`, `tech_core`, `certifications`, `criteria_v` and `status` in the note, and the same score, reasons and `criteria_v` on the ledger line through `ledger.py`. Also `summary`. A score at or above `shortlist_min` (default 60) moves the note from `postings/inbox/` to `postings/shortlist/` with `status: shortlisted`, unless the posting is Excluded: a note with any `excl:` reason stays in the inbox with its score and shows on the dashboard Excluded tab. Gated postings stay in the inbox with no score.
    - To bring an Excluded posting back after the applicant agrees, run `rank_postings.py reinstate --vault <vault> --keys a,b`. It turns `excl:<rule>` into `override:<rule>`, moves the note to the shortlist and keeps the score. A later `--stale` re-rank would exclude it again, so say so.
    - When the applicant passes on an undecided posting, run `rank_postings.py pass --vault <vault> --keys a,b`. It sets the ledger decision and the note status to passed.
+   - `apply` lists technologies `skills.yaml` does not rate. They count as no gap. Ask the applicant for each one's level and kind, add them to `skills.yaml` with their agreement, then `retag` the postings that name them.
 6. Show the applicant the top of the shortlist, the gate counts, and anything stretch. Say which postings sit in the Strong band (75+). Rebuild the dashboard when `pipeline-dashboard` exists.
+
+## Requirements
+
+`profile/skills.yaml` rates each technology: `level` strong, some or none, and `kind` language or platform, with `aliases` for other names postings use (Golang, k8s). Only a strong skill can be the main work of a job. `scripts/skill_levels.py` applies the rule and both `apply` and the dashboard use it:
+
+| The posting asks for it as | Applicant level | Result |
+|---|---|---|
+| required | none | `skills:missing:<tech>`, a gap |
+| required | strong or some | nothing |
+| preferred | any | shown on the dashboard, never a gap |
+| core | strong | nothing |
+| core language | some | `skills:core_some:<tech>`, total score capped at `skills.core_some_cap` (59, never shortlisted) |
+| core platform | some | `excl:core:<tech>`, Excluded, score kept |
+| core | none | `excl:core:<tech>`, Excluded, score kept |
+
+Postings ranked before this rule: `rank_postings.py retag --vault <vault> --input <work>/tags.jsonl [--dry-run]` with one line per ranked posting, `{"key","technologies","preferred","core"}`, read from the posting text. It swaps the old gap codes for the derived ones, keeps the score unless the cap lowers it, keeps any `override:core:` the applicant agreed to, and moves notes between inbox and shortlist to match. Picked, passed and applied postings keep their status and folder. `skill_levels.py unrated --vault <vault>` lists technologies on notes that `skills.yaml` does not rate.
 
 ## Rules
 
@@ -49,6 +66,7 @@ Scores postings that `ingest-postings` wrote. Judgment (the four dimensions) com
 ## Checks
 
 - `queue` prints `queued 0` after a full apply.
+- No posting carries a `skills:missing` code for a technology `skills.yaml` rates strong or some.
 - Each applied key has one note carrying `criteria_v` and one ledger line carrying the same score. Run `ledger.py lookup` on one.
 - No file outside `postings/inbox/`, `postings/shortlist/` and `postings/ledger/` changed.
 - Commit only those folders for this task. Pull first, push when done.

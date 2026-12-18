@@ -1,0 +1,14 @@
+# Casey Example's skill levels, read by rank-postings and pipeline-dashboard. Fictional.
+# level: strong | some | none. Only a strong skill can be the main work of a job.
+# kind: language | platform. A core language at "some" caps the score; a core platform at "some" is Excluded.
+skills:
+  Go: {level: strong, kind: language, aliases: [golang]}
+  Python: {level: strong, kind: language}
+  PostgreSQL: {level: strong, kind: platform, aliases: [postgres]}
+  AWS: {level: strong, kind: platform}
+  Kafka: {level: some, kind: platform}
+  TypeScript: {level: some, kind: language, aliases: [ts]}
+  Kubernetes: {level: some, kind: platform, aliases: [k8s]}
+  Rust: {level: none, kind: language}
+  Kotlin: {level: none, kind: language}
+  Terraform: {level: none, kind: platform}

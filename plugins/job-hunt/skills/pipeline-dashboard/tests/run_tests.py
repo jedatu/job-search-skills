@@ -21,7 +21,9 @@ status: shortlisted
 score: 82
 reasons: []
 stretch: false
-technologies: ["Python", "Rust", "Kubernetes"]
+technologies: ["Python", "Rust", "k8s", "Terraform", "Elixir"]
+tech_preferred: ["Terraform"]
+tech_core: ["k8s"]
 certifications: ["CKA"]
 criteria_v: 1
 ---
@@ -78,7 +80,8 @@ class T(unittest.TestCase):
         screen = self.vault / "applications" / "2026-12" / "globex-labs-platform-lead" / "application.md"
         screen.write_text(screen.read_text().replace("status: applied", "status: screening").replace("next_step_date:", "next_step_date: 2026-12-15"))
         (self.vault / "postings" / "shortlist").mkdir(parents=True)
-        (self.vault / "postings" / "shortlist" / "a.md").write_text(NOTE.format(key="k1"))
+        (self.vault / "postings" / "shortlist" / "a.md").write_text(NOTE.format(key="k1").replace(
+            "reasons: []", 'reasons: ["align:track", "skills:missing:rust", "override:core:kubernetes"]'))
         ledger.append_lines(self.vault, "2026-12", [line("k1", 82, "picked", ["skills:missing:rust", "skills:missing:go"]),
                                                     line("k2", 62, "passed", ["loc:relocation"]), line("k3", 30, None, ["gate:non_us"])])
         run = {"run_id": "r1", "ts": "2026-12-16T01:00:00+00:00", "portal": "greenhouse", "query": "board:x", "results": 5, "kept": 1,
@@ -103,8 +106,13 @@ class T(unittest.TestCase):
         kinds = {t["kind"] for t in d["todos"]}
         self.assertIn("due", kinds)
         self.assertIn("prep", kinds)
-        skills = {x["name"]: x["count"] for x in d["requirements"]["missing_from_reasons"]}
-        self.assertEqual(skills, {"rust": 1, "go": 1})
+        gaps = {x["name"]: x for x in d["requirements"]["gaps"]}  # from the live notes, the same pool as the technologies box
+        self.assertEqual(set(gaps), {"Rust", "Kubernetes"})
+        self.assertEqual(gaps["Kubernetes"]["core_excluded"], 1)
+        tech = {x["name"]: x for x in d["requirements"]["technologies"]}
+        self.assertEqual(tech["Kubernetes"]["core"], 1)  # k8s folds into its skills.yaml name
+        self.assertEqual(tech["Terraform"]["preferred"], 1)
+        self.assertEqual((tech["Python"]["level"], tech["Rust"]["level"], tech["Elixir"]["level"]), ("strong", "none", "unrated"))
         self.assertEqual({x["name"] for x in d["requirements"]["certifications"]}, {"CKA"})
         band = {b["band"]: b for b in d["bands"]}
         self.assertEqual(band["75-100"]["picked"], 1)
