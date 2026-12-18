@@ -20,8 +20,7 @@ h1{font-size:20px;margin:0 0 2px}h2{font-size:16px;margin:28px 0 8px;border-bott
 table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 td:nth-child(n+4):not(.mut):not(.why){white-space:nowrap}.pill{white-space:nowrap}.bar2{display:flex;gap:8px;margin:8px 0}.bar2 input{flex:1}th[data-k]{cursor:pointer;user-select:none}th[data-k]:hover{text-decoration:underline}
 th{color:var(--mut);font-weight:500;font-size:12px}
-.tbl{overflow-x:auto}.why{min-width:210px}.why span{display:inline-block;white-space:nowrap}.chips{margin-top:3px;line-height:1.9}
-.chip{display:inline-block;white-space:nowrap;border:1px solid;border-radius:10px;padding:0 7px;font-size:12px;line-height:1.5}.chip.pos{color:var(--acc);border-color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,transparent)}.chip.neg{color:var(--bad);border-color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)}.chip.unk,.chip.re{color:var(--mut);border-color:var(--line);border-style:dashed}.chip.out{color:var(--bg);background:var(--mut);border-color:var(--mut)}.age{white-space:nowrap}.post{min-width:280px}
+.tbl{overflow-x:auto}.why{min-width:210px}.why span{display:inline-block;white-space:nowrap}.chips{margin-bottom:2px}.rs{display:inline-block;white-space:nowrap;cursor:help}.rs.neg{color:var(--bad)}.rs.unk,.rs.re{color:var(--mut)}.rs.out{color:var(--mut);font-weight:500}.age{white-space:nowrap}.post{min-width:280px}
 button,select,input{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:3px 8px;cursor:pointer}
 button:hover{border-color:var(--acc)}
 .pill{display:inline-block;border:1px solid var(--line);border-radius:10px;padding:0 8px;font-size:12px}
@@ -56,7 +55,7 @@ a{color:var(--acc)}.head{display:flex;justify-content:space-between;align-items:
 <h2>Leads to pick</h2>
 <div class="mut" id="leadnote"></div>
 <div class="tbl"><table id="leads"><thead><tr><th>Score</th><th>Company</th><th>Title</th><th class="age">Posting age</th><th>Location</th><th>Pay</th><th>Why</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
-<div class="mut" id="legend">Reasons: <span class="chip pos">+ helps</span> <span class="chip neg">− hurts</span> <span class="chip unk">? unknown</span> <span class="chip out">✕ ruled out</span>. Hover a reason for its code.</div>
+<div class="mut" id="legend">🌈 stretch · ✅ strong stack · 🧳 EM or IC role · 🎯 industry · 🏭 non-tech · 💰 💵 pay · ❌ gap · ? unknown · ⛔ ruled out. Hover any reason for its meaning.</div>
 
 </section>
 <section class="panel" role="tabpanel" id="panel-filtered" aria-labelledby="tab-filtered" hidden>
@@ -109,33 +108,47 @@ async function copy(text){
 }
 // A button that acts in the Mac app and copies a request on the web page.
 function actBtn(label,fallback,spec){return el('button',{'data-act':'1',on:{click:()=>APP&&spec?APP.act(spec):copy(fallback)}},label);}
-// Each reason is a chip that says whether it helped: + helps, − hurts, ? unknown, ✕ ruled out, ↩ reconsidered.
+// Reasons, compressed: positives are an icon alone (the meaning is in the hover), pay icons keep the amount,
+// gaps are a red ❌ and a short word, unknowns are gray "word?", rule-outs are ⛔ and a word. Icons come first.
 let LBL={target:'target',threshold:'threshold',places:'preferred place',cap:59};
-const GROUP_ORDER=['pos','neg','unk','out','re'], GROUP_NAME={pos:'Helps',neg:'Hurts',unk:'Unknown',out:'Ruled out',re:'Reconsidered'}, SIGN={pos:'+',neg:'−',unk:'?',out:'✕',re:'↩'};
-function reasonInfo(code){
-  const parts=code.split(':'), pre=parts[0], det=parts.slice(1).join(':'), tail=parts.slice(2).join(':'), sp=t=>t.replace(/_/g,' ');
+const GROUP_ORDER=['pos','neg','unk','out','re'], GROUP_NAME={pos:'Helps',neg:'Hurts',unk:'Unknown',out:'Ruled out',re:'Reconsidered'};
+const POS_ORDER=['stretch','skills:strong'];
+const SHORT={'stretch':'stretch','skills:strong':'strong stack','align:track':'EM or IC role','align:domain':'industry','company:non_tech':'non-tech'};
+// [group, shown text, meaning for the hover and Insights]
+function reasonInfo(code,title){
+  const parts=code.split(':'), pre=parts[0], tail=parts.slice(2).join(':'), sp=t=>t.replace(/_/g,' ');
+  const em=title==null?null:/manager|director|head of|vp\b/i.test(title);
   const T={
-    'skills:strong':['pos','strong stack'],'align:track':['pos','fits EM/IC track'],'align:domain':['pos','domain fit'],
-    'pay:above_target':['pos','pay ≥ '+LBL.target],'pay:at_threshold':['pos','pay ≥ '+LBL.threshold],'company:non_tech':['pos','non-tech co'],
-    'loc:relocation':['neg','relocation'],'loc:relocation_preferred':['neg','move to '+LBL.places],'loc:home_hybrid':['neg','hybrid near home'],'loc:home_onsite':['neg','onsite near home'],
-    'exp:level':['neg','level off'],'exp:mgmt_years':['neg','asks more mgmt years'],'track:mismatch':['neg','fits neither track'],'pay:band_short':['neg','pay below '+LBL.target],
-    'loc:unverified':['unk','location unclear'],'company:unclassified':['unk','company type unknown'],'pay:straddles_floor':['unk','pay may be under floor'],'culture:signal':['unk','culture note'],
-    'gate:non_us':['out','outside US'],'gate:title_dropped':['out','title dropped'],'gate:keyword':['out','excluded word'],'gate:out_of_scope':['out','out of scope'],
-    'gate:deal_breaker':['out','deal-breaker'],'gate:clearance':['out','needs clearance'],'gate:sponsorship_needed':['out','needs sponsorship'],
-    'excl:pay':['out','pay under floor'],'excl:stack':['out','stack ruled out'],'excl:language':['out','language ruled out'],
-    'skills:missing':['neg','missing skills'],'skills:core_some':['neg','core skill, capped '+LBL.cap],'excl:core':['out','core skill'],'override:core':['re','reconsidered: core skill']};
+    'stretch':['pos','🌈','Stretch: a reach role'],'skills:strong':['pos','✅','Strong stack: core tech matches closely'],
+    'align:track':['pos','🧳',em==null?'Track: an EM or Staff/Lead IC role':(em?'EM role: fits your manager track':'IC role: fits your Staff/Lead IC track')],
+    'align:domain':['pos','🎯','Industry: in scope for your profile'],'company:non_tech':['pos','🏭','Non-tech company (bonus)'],
+    'pay:above_target':['pos','💰 '+LBL.target+'+','Pay: band top reaches '+LBL.target],'pay:at_threshold':['pos','💵 '+LBL.threshold,'Pay: band top reaches '+LBL.threshold],
+    'loc:relocation':['neg','❌ relocate','Needs relocation'],'loc:relocation_preferred':['neg','❌ move','Needs a move to '+LBL.places],
+    'loc:home_hybrid':['neg','❌ hybrid','Hybrid near home'],'loc:home_onsite':['neg','❌ onsite','Onsite near home'],
+    'exp:level':['neg','❌ level','Level does not match your record'],'exp:mgmt_years':['neg','❌ mgmt yrs','Asks more years managing people than your record'],
+    'track:mismatch':['neg','❌ off track','Fits neither the EM nor the IC track'],'pay:band_short':['neg','❌ low pay','Pay: band top below '+LBL.target],
+    'skills:missing':['neg','❌ skills','Missing required skills'],'skills:core_some':['neg','❌ capped','Main language rated some: score capped at '+LBL.cap],
+    'loc:unverified':['unk','location?','Location or work mode unclear'],'company:unclassified':['unk','company?','Company type not classified yet'],
+    'pay:straddles_floor':['unk','pay?','Pay band may start under your floor'],'culture:signal':['unk','culture?','Culture note: see the summary'],
+    'gate:non_us':['out','⛔ non-US','Outside the US'],'gate:title_dropped':['out','⛔ title','Title is on the drop list'],'gate:keyword':['out','⛔ keyword','An excluded word is in the posting'],
+    'gate:out_of_scope':['out','⛔ scope','Industry out of scope'],'gate:deal_breaker':['out','⛔ deal-breaker','A stated deal-breaker'],
+    'gate:clearance':['out','⛔ clearance','Needs a security clearance'],'gate:sponsorship_needed':['out','⛔ authorization','Work authorization does not meet it'],
+    'excl:pay':['out','⛔ pay','Pay band entirely under your floor'],'excl:stack':['out','⛔ stack','Main stack ruled out'],'excl:language':['out','⛔ language','Needs a language you lack'],
+    'excl:core':['out','⛔ core','Main work is a skill you rate some or none'],'override:core':['re','↩ core','Reconsidered after a core-skill rule-out']};
   let r;
-  if(pre==='skills'&&parts[1]==='missing'&&tail)r=['neg','no '+tail];
-  else if(pre==='skills'&&parts[1]==='core_some'&&tail)r=['neg','core '+tail+', capped '+LBL.cap];
-  else if(pre==='excl'&&parts[1]==='core'&&tail)r=['out','core '+tail];
-  else if(pre==='override')r=['re','reconsidered: '+sp(tail?parts[1]+' '+tail:det)];
-  else r=T[code]||(code==='stretch'?['unk','stretch role']:['unk',code]);
-  return {g:r[0],text:SIGN[r[0]]+' '+r[1]};
+  if(pre==='skills'&&parts[1]==='missing'&&tail)r=['neg','❌ '+tail,'Missing required skill: '+tail];
+  else if(pre==='skills'&&parts[1]==='core_some'&&tail)r=['neg','❌ '+tail+' capped','Main language '+tail+' rated some: score capped at '+LBL.cap];
+  else if(pre==='excl'&&parts[1]==='core'&&tail)r=['out','⛔ '+tail,'Main work is '+tail+', rated some or none'];
+  else if(pre==='override')r=['re','↩ '+sp(tail||parts[1]||''),'Reconsidered after rule-out: '+sp(parts.slice(1).join(' '))];
+  else r=T[code]||['unk',code+'?','Unknown code'];
+  return {g:r[0],text:r[1],meaning:r[2]};
 }
-const reasonText=code=>reasonInfo(code).text;
-function chip(code,label){const i=reasonInfo(code);return el('span',{class:'chip '+i.g,title:code},label||i.text);}
-function sortedReasons(codes){return codes.map((c,n)=>[c,n]).sort((a,b)=>GROUP_ORDER.indexOf(reasonInfo(a[0]).g)-GROUP_ORDER.indexOf(reasonInfo(b[0]).g)||a[1]-b[1]).map(x=>x[0]);}
-function reasonSpans(codes,stretch){const cs=sortedReasons(stretch?codes.concat(['stretch']):codes);const out=[];cs.forEach((c,i)=>{if(i)out.push(' ');out.push(chip(c));});return out;}
+const reasonText=code=>{const i=reasonInfo(code);return i.text+' '+i.meaning;};
+function chip(code,title,long){const i=reasonInfo(code,title);
+  return el('span',{class:'rs '+i.g,title:i.meaning+(code==='stretch'?'':' ('+code+')')},long&&i.g==='pos'?i.text+' '+(SHORT[code]||''):i.text);}
+function rank(c){const g=GROUP_ORDER.indexOf(reasonInfo(c).g), p=POS_ORDER.indexOf(c);return g*10+(p<0?POS_ORDER.length:p);}
+function sortedReasons(codes){return codes.map((c,n)=>[c,n]).sort((a,b)=>rank(a[0])-rank(b[0])||a[1]-b[1]).map(x=>x[0]);}
+function reasonSpans(codes,stretch,title){const cs=sortedReasons(stretch?['stretch'].concat(codes):codes);const out=[];cs.forEach((c,i)=>{if(i)out.push(' ');out.push(chip(c,title));});return out;}
 function card(label,val,sub,cls){return el('div',{class:'card'},el('div',{class:'mut'},label),el('div',{class:'big '+(cls||'')},val),sub?el('div',{class:'mut'},sub):null);}
 
 function render(D){
@@ -157,7 +170,7 @@ const lt = document.querySelector('#leads tbody');
 for (const x of LN) {
   const link = /^https:\/\//.test(x.url) ? el('a',{href:x.url,target:'_blank',rel:'noopener'},x.title) : x.title;
   lt.append(el('tr',null,el('td',null,el('b',null,x.score),null),el('td',null,x.company),el('td',null,link),el('td',{class:'age'},ageCell(x)),el('td',{class:'mut'},x.location),el('td',{class:'mut'},x.salary),
-    el('td',{class:'why'},x.summary?el('div',null,x.summary):null,el('div',{class:'chips'},...reasonSpans(x.reasons,x.stretch))),
+    el('td',{class:'why'},el('div',{class:'chips'},...reasonSpans(x.reasons,x.stretch,x.title)),x.summary?el('div',{class:'mut'},x.summary):null),
     el('td',null,el('button',{on:{click:()=>copy('Pick posting '+x.key+' ('+x.company+', '+x.title+'): create its application packet.')}},'Pick'),' ',
       actBtn('Pass','Pass on posting '+x.key+' ('+x.company+', '+x.title+').',{title:'Pass on '+x.company+', '+x.title,script:'rank-postings/scripts/rank_postings.py',args:['pass','--keys',x.key],paths:['postings'],message:'postings: pass on '+x.company+' '+x.title}))));
 }
@@ -177,7 +190,7 @@ function drawFiltered(){
   for (const x of rows) {
     const link = /^https:\/\//.test(x.url) ? el('a',{href:x.url,target:'_blank',rel:'noopener'},x.title) : x.title;
     tb.append(el('tr',null,el('td',null,x.stage),el('td',null,x.score==null?'':el('b',null,x.score)),el('td',null,x.company),el('td',null,link),el('td',{class:'mut'},x.location),el('td',{class:'mut'},x.salary),
-      el('td',{class:'why'},x.summary?el('div',null,x.summary):null,el('div',{class:'chips'},...reasonSpans(x.reasons))),
+      el('td',{class:'why'},el('div',{class:'chips'},...reasonSpans(x.reasons,false,x.title)),x.summary?el('div',{class:'mut'},x.summary):null),
       el('td',null,x.stage==='Gated'?null:actBtn('Reconsider','Reconsider filtered posting '+x.key+' ('+x.company+', '+x.title+'): move it to the shortlist.',{title:'Reconsider '+x.company+', '+x.title,script:x.stage==='Passed'?'reconsider/scripts/reconsider.py':'rank-postings/scripts/rank_postings.py',args:[x.stage==='Passed'?'reopen':'reinstate','--keys',x.key],paths:['postings'],message:'postings: reconsider '+x.company+' '+x.title}))));
   }
   for (const th of document.querySelectorAll('#excl th[data-k]')) th.setAttribute('aria-sort', th.dataset.k===xsort.k ? (xsort.dir>0?'ascending':'descending') : 'none');
@@ -262,10 +275,10 @@ $('req').append(
     return [r.name+' ',el('span',{class:'mut'},'×'+r.count+(how.length?' ('+how.join(', ')+')':'')+' '),el('span',{class:lv[0]},lv[1])];},'No technologies recorded on postings yet.'),
   list('Certifications asked for',R.certifications,r=>[r.name+' ',el('span',{class:'mut'},'×'+r.count+' '),el('span',{class:r.held?'ok':'warn'},r.held?'in profile':'not in profile')],'No certifications recorded on postings yet.'),
   list('Gaps from those requirements',R.gaps,r=>{const how=[];if(r.missing)how.push(r.missing+' required');if(r.core_some)how.push(r.core_some+' core, capped');if(r.core_excluded)how.push(r.core_excluded+' core, excluded');
-    return [el('span',{class:'chip neg'},'− '+r.name),' ',el('span',{class:'mut'},'×'+r.count+' ('+how.join(', ')+')')];},'None.'));
+    return [el('span',{class:'rs neg'},'❌ '+r.name),' ',el('span',{class:'mut'},'×'+r.count+' ('+how.join(', ')+')')];},'None.'));
 
 $('rank').append(
-  ...GROUP_ORDER.filter(g=>D.reasons.some(r=>reasonInfo(r.code).g===g)).map(g=>list('Top reasons: '+GROUP_NAME[g].toLowerCase(),D.reasons.filter(r=>reasonInfo(r.code).g===g).slice(0,8),r=>[chip(r.code),' ',el('span',{class:'mut'},'×'+r.n)],'')),
+  ...GROUP_ORDER.filter(g=>D.reasons.some(r=>reasonInfo(r.code).g===g)).map(g=>list('Top reasons: '+GROUP_NAME[g].toLowerCase(),D.reasons.filter(r=>reasonInfo(r.code).g===g).slice(0,8),r=>[chip(r.code,null,true),' ',el('span',{class:'mut'},'×'+r.n)],'')),
   ...(D.reasons.length?[]:[list('Top reasons',[],null,'No reasons recorded.')]),
   list('Pick rate by score band',D.bands,b=>[b.band+': '+b.n+' postings, '+b.picked+' picked, '+b.passed+' passed, ',el('b',null,b.pick_rate==null?'no decisions':b.pick_rate+'% picked')],''));
 
