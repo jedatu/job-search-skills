@@ -47,7 +47,7 @@ def passed(vault, cfg, show_all):
     notes = rp.find_notes(vault)
     out = []
     for _, _, d in ledger.read_ledger(vault):
-        if d.get("decision") != "passed":
+        if d.get("decision") != "passed" or d.get("outcome") == "closed":  # a closed posting cannot be reconsidered
             continue
         cv = d.get("criteria_v")
         stale = not isinstance(cv, int) or cv < cfg["_v"]

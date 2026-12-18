@@ -21,7 +21,7 @@ from urllib.parse import urlsplit, parse_qsl, urlencode
 TRACKING = re.compile(r"^(utm_.*|gh_src|lever-source|lever-origin|ref|refid|source|src|fbclid|gclid|session_id|sessionid|sid)$", re.I)
 FIELDS = ("key", "url", "company", "title", "source", "found", "score", "reasons", "decision", "outcome", "criteria_v")
 DECISIONS = ("picked", "passed", "ignored")
-OUTCOMES = ("response", "screen", "interview", "offer", "rejection")
+OUTCOMES = ("response", "screen", "interview", "offer", "rejection", "closed")  # closed: the posting page is gone; only with decision passed
 
 
 def norm_text(s):

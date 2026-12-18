@@ -172,10 +172,11 @@ for (const x of LN) {
   lt.append(el('tr',null,el('td',null,el('b',null,x.score),null),el('td',null,x.company),el('td',null,link),el('td',{class:'age'},ageCell(x)),el('td',{class:'mut'},x.location),el('td',{class:'mut'},x.salary),
     el('td',{class:'why'},el('div',{class:'chips'},...reasonSpans(x.reasons,x.stretch,x.title)),x.summary?el('div',{class:'mut'},x.summary):null),
     el('td',null,el('button',{on:{click:()=>copy('Pick posting '+x.key+' ('+x.company+', '+x.title+'): create its application packet.')}},'Pick'),' ',
-      actBtn('Pass','Pass on posting '+x.key+' ('+x.company+', '+x.title+').',{title:'Pass on '+x.company+', '+x.title,script:'rank-postings/scripts/rank_postings.py',args:['pass','--keys',x.key],paths:['postings'],message:'postings: pass on '+x.company+' '+x.title}))));
+      actBtn('Pass','Pass on posting '+x.key+' ('+x.company+', '+x.title+').',{title:'Pass on '+x.company+', '+x.title,script:'rank-postings/scripts/rank_postings.py',args:['pass','--keys',x.key],paths:['postings'],message:'postings: pass on '+x.company+' '+x.title}),' ',
+      actBtn('Closed','Posting '+x.key+' ('+x.company+', '+x.title+') is no longer available: mark it closed.',{title:'Mark closed: '+x.company+', '+x.title,script:'rank-postings/scripts/rank_postings.py',args:['pass','--closed','--keys',x.key],paths:['postings'],message:'postings: '+x.company+' '+x.title+' closed'}))));
 }
 const EX = D.filtered, SC = D.counts.filtered_stages || {};
-$('exnote').textContent = EX.length ? EX.length + ' postings are not leads: ' + Object.entries(SC).map(([k,v])=>v+' '+k.toLowerCase()).join(', ') + '. Passed is your own decline. Gated was dropped by a rule before grading, so it has no score. Ruled out was graded, then failed a hard rule. Click a column header to sort. Reconsider copies a request to paste into the Project chat.' : 'Nothing filtered.';
+$('exnote').textContent = EX.length ? EX.length + ' postings are not leads: ' + Object.entries(SC).map(([k,v])=>v+' '+k.toLowerCase()).join(', ') + '. Passed is your own decline. Closed is a posting no longer available. Gated was dropped by a rule before grading, so it has no score. Ruled out was graded, then failed a hard rule. Click a column header to sort. Reconsider copies a request to paste into the Project chat.' : 'Nothing filtered.';
 const xs = $('xstage'); xs.append(el('option',{value:''},'All stages'));
 for (const k of Object.keys(SC)) xs.append(el('option',{value:k},k+' ('+SC[k]+')'));
 const whyText = x => x.reasons.map(reasonText).join(' ');
@@ -191,7 +192,7 @@ function drawFiltered(){
     const link = /^https:\/\//.test(x.url) ? el('a',{href:x.url,target:'_blank',rel:'noopener'},x.title) : x.title;
     tb.append(el('tr',null,el('td',null,x.stage),el('td',null,x.score==null?'':el('b',null,x.score)),el('td',null,x.company),el('td',null,link),el('td',{class:'mut'},x.location),el('td',{class:'mut'},x.salary),
       el('td',{class:'why'},el('div',{class:'chips'},...reasonSpans(x.reasons,false,x.title)),x.summary?el('div',{class:'mut'},x.summary):null),
-      el('td',null,x.stage==='Gated'?null:actBtn('Reconsider','Reconsider filtered posting '+x.key+' ('+x.company+', '+x.title+'): move it to the shortlist.',{title:'Reconsider '+x.company+', '+x.title,script:x.stage==='Passed'?'reconsider/scripts/reconsider.py':'rank-postings/scripts/rank_postings.py',args:[x.stage==='Passed'?'reopen':'reinstate','--keys',x.key],paths:['postings'],message:'postings: reconsider '+x.company+' '+x.title}))));
+      el('td',null,x.stage==='Gated'||x.stage==='Closed'?null:actBtn('Reconsider','Reconsider filtered posting '+x.key+' ('+x.company+', '+x.title+'): move it to the shortlist.',{title:'Reconsider '+x.company+', '+x.title,script:x.stage==='Passed'?'reconsider/scripts/reconsider.py':'rank-postings/scripts/rank_postings.py',args:[x.stage==='Passed'?'reopen':'reinstate','--keys',x.key],paths:['postings'],message:'postings: reconsider '+x.company+' '+x.title}))));
   }
   for (const th of document.querySelectorAll('#excl th[data-k]')) th.setAttribute('aria-sort', th.dataset.k===xsort.k ? (xsort.dir>0?'ascending':'descending') : 'none');
 }

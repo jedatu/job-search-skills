@@ -288,7 +288,8 @@ def build(vault, today):
     bands = []
     for label, lo, hi in BANDS:
         in_band = [r for r in rows if isinstance(r.get("score"), (int, float)) and lo <= r["score"] < hi]
-        decided = [r for r in in_band if r.get("decision") in ("picked", "passed")]
+        # A posting closed before a decision is not a decline, so it stays out of the pick rate.
+        decided = [r for r in in_band if r.get("decision") in ("picked", "passed") and r.get("outcome") != "closed"]
         picked = [r for r in in_band if r.get("decision") == "picked"]
         bands.append({"band": label, "n": len(in_band), "picked": len(picked), "passed": len(decided) - len(picked),
                       "pick_rate": round(100 * len(picked) / len(decided)) if decided else None})
@@ -300,7 +301,7 @@ def build(vault, today):
             continue
         leads.append({k: n[k] for k in ("key", "company", "title", "url", "location", "salary", "found", "stretch", "reasons", "summary")} | {"score": int(n["score"]), "posting_age": age(n), "age_found": age_found(n)})
     leads.sort(key=lambda x: (-x["score"], x["company"]))
-    # Filtered: every posting that is not a lead and is not in a packet. Stage: Passed (you declined it),
+    # Filtered: every posting that is not a lead and is not in a packet. Stage: Passed (you declined it), Closed (no longer available),
     # Gated (a rule dropped it before grading, no score), Ruled out (graded, then failed a hard rule).
     note_by_key = {n["key"]: n for n in notes}
     fields = ("key", "company", "title", "url", "location", "salary", "found", "reasons", "summary")
@@ -315,7 +316,7 @@ def build(vault, today):
             continue
         n = note_by_key.get(r["key"]) or {}
         sc = r.get("score")
-        add("Passed", {"key": r["key"], "company": r.get("company") or n.get("company", ""), "title": r.get("title") or n.get("title", ""),
+        add("Closed" if r.get("outcome") == "closed" else "Passed", {"key": r["key"], "company": r.get("company") or n.get("company", ""), "title": r.get("title") or n.get("title", ""),
                        "url": r.get("url") or n.get("url", ""), "location": n.get("location", ""), "salary": n.get("salary", ""),
                        "found": r.get("found") or n.get("found", ""), "reasons": r.get("reasons") or n.get("reasons", []),
                        "summary": n.get("summary", "")}, sc if isinstance(sc, (int, float)) else None)
