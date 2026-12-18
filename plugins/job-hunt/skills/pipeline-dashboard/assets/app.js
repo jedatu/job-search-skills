@@ -39,24 +39,17 @@ function statusPicker(a){
 
 function makeApp(desktop){
   let home=null, busy=false, rendered=false;
-  // Every command gets an explicit working folder outside ~/Documents. Programs the app starts cannot
-  // read their working folder inside ~/Documents (getcwd fails), and git stops there. So git works in the
-  // app's own clone of the vault, ~/.job-hunt-app/vault, which syncs through GitHub like the cloud runs.
+  // Programs the app starts can read and write files inside ~/Documents but cannot use a folder there as
+  // their working folder (getcwd fails, and git stops). So every command runs from the home folder, and git
+  // reaches the vault through --git-dir and --work-tree. Automatic gc is off: it would start a git there.
   const sh=async(cmd,cwd)=>{const r=await desktop.childProcess.exec('/bin/zsh -lc '+sq('cd '+sq(cwd)+' && '+cmd),{cwd,timeout:180000});
     return r;};
   async function paths(){
     if(!home) home=await desktop.os.homedir();
     const c=appCfg();
-    return {source:c.vault.replace(/^~(?=\/|$)/,home), vault:home+'/.job-hunt-app/vault', skills:home+'/.job-hunt-app/job-search-skills', py:c.python};
-  }
-  // The GitHub address of the vault, read from the vault folder's git config.
-  async function vaultRemote(source){
-    let cfgText='';
-    try{cfgText=await desktop.fs.readFile(source+'/.git/config','utf8');}
-    catch(e){throw new Error('Could not read '+source+'/.git/config to find the vault on GitHub. Set your vault folder in Settings.\n'+(e.message||e));}
-    const m=cfgText.match(/\[remote "origin"\][^\[]*?\burl\s*=\s*(\S+)/);
-    if(!m) throw new Error('The vault at '+source+' has no origin remote.');
-    return m[1];
+    const vault=c.vault.replace(/^~(?=\/|$)/,home);
+    return {vault, skills:home+'/.job-hunt-app/job-search-skills', py:c.python,
+      git:`git --git-dir=${sq(vault+'/.git')} --work-tree=${sq(vault)} -c gc.auto=0 -c maintenance.auto=false`};
   }
   const script=(p,rel)=>p.skills+'/plugins/job-hunt/skills/'+rel;
   function setBusy(on){for(const b of document.querySelectorAll('[data-act]'))b.disabled=on;}
@@ -72,23 +65,16 @@ function makeApp(desktop){
         if(!await desktop.fs.exists(p.skills+'/plugins')) throw new Error('Could not get the job-hunt scripts from '+SKILLS_REPO+':\n'+(r.stderr||r.stdout).trim());
         notes.push('Scripts not updated: '+firstLine(r.stderr));
       }
-      if(!await desktop.fs.exists(p.vault+'/.git')){
-        $('built').textContent='Making the app\'s copy of your vault…';
-        const url=await vaultRemote(p.source);
-        r=await sh(`git clone -q ${sq(url)} ${sq(p.vault)}`,home);
-        if(r.code!==0) throw new Error('Could not copy the vault from '+url+':\n'+(r.stderr||r.stdout).trim());
-      } else {
-        r=await sh(`git pull --ff-only -q`,p.vault);
-        if(r.code!==0) notes.push('Vault not pulled, so this shows the app\'s last copy: '+(r.stderr||r.stdout).trim());
-      }
-      if(!await desktop.fs.exists(p.vault+'/profile')) throw new Error('The vault copy at '+p.vault+' has no profile/ folder.');
+      if(!await desktop.fs.exists(p.vault+'/profile')) throw new Error('No vault at '+p.vault+' (profile/ is missing). Set the vault folder in Settings.');
+      r=await sh(`${p.git} fetch -q && ${p.git} merge --ff-only -q '@{u}'`,home);
+      if(r.code!==0) notes.push('Vault not pulled, so this shows the copy on this Mac: '+(r.stderr||r.stdout).trim());
       const out=(await desktop.os.tmpdir())+'/job-hunt-app';
       r=await sh(`${sq(p.py)} ${sq(script(p,'pipeline-dashboard/scripts/pipeline_dashboard.py'))} build --vault ${sq(p.vault)} --out ${sq(out+'/dash.html')} --json ${sq(out+'/dash.json')} --today ${localDate()}`,home);
       if(r.code!==0) throw new Error('The dashboard build failed:\n'+(r.stderr||r.stdout).trim());
       const D=JSON.parse(await desktop.fs.readFile(out+'/dash.json','utf8'));
       $('appmsg').hidden=true; rendered=true;
       render(D);
-      $('built').textContent+=' Live from GitHub at '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+'.';
+      $('built').textContent+=' Live from '+p.vault+' at '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+'.';
       $('appsnote').textContent='Set status and Discard change the vault and push it. Research follow-up and Prep interview copy a request to paste into the Project chat.';
       const done=sessionStorage.getItem('jh-done'); if(done){sessionStorage.removeItem('jh-done');notes.unshift(done);}
       if(notes.length) banner(notes.join('\n'),done&&notes.length===1?'ok':'warn');
@@ -97,23 +83,33 @@ function makeApp(desktop){
   }
 
   // Pull, run one script, commit only the paths it may touch, push. Stops rather than overwrite.
+  // git merge of diverged history starts a helper git inside the vault, which cannot run here, so when the
+  // push loses a race the app takes back its own commit, fast-forwards, and runs the script again once.
   async function act(spec){
     if(busy){toast('Another action is still running.');return;}
     busy=true; setBusy(true); banner(spec.title+'…','');
     try{
-      const p=await paths(), V=sq(p.vault), scope=spec.paths.map(sq).join(' ');
-      let r=await sh(`git status --porcelain -- ${scope}`,p.vault);
+      const p=await paths(), V=sq(p.vault), G=p.git, scope=spec.paths.map(sq).join(' ');
+      let r=await sh(`${G} status --porcelain -- ${scope}`,home);
       if(r.code!==0) throw new Error('git status failed:\n'+r.stderr.trim());
       if(r.stdout.trim()) throw new Error('Stopped before changing anything. These vault files have changes that are not committed yet, maybe from a packet session that is still working:\n'+r.stdout.trim()+'\nTry again once that work is committed.');
-      r=await sh(`git pull --ff-only -q`,p.vault);
-      if(r.code!==0) throw new Error('Stopped before changing anything. The vault pull failed:\n'+(r.stderr||r.stdout).trim());
-      r=await sh(`${sq(p.py)} ${sq(script(p,spec.script))} ${spec.args.map(sq).join(' ')} --vault ${V}`,p.vault);
-      if(r.code!==0) throw new Error('Nothing was committed. The script refused:\n'+(r.stderr||r.stdout).trim());
-      const said=lastLine(String(r.stdout||'').split('\n').filter(l=>!/^dashboard: stale/.test(l)).join('\n'));
-      r=await sh(`git add -A -- ${scope} && if git diff --cached --quiet -- ${scope}; then echo nothing to commit; else git commit -q -m ${sq(spec.message+' (app)')} -- ${scope}; fi`,p.vault);
-      if(r.code!==0) throw new Error('The change was made on this Mac but the commit failed:\n'+(r.stderr||r.stdout).trim());
-      r=await sh(`{ git push -q || { git pull --no-rebase --no-edit -q && git push -q; } || { git merge --abort 2>/dev/null; exit 1; }; }`,p.vault);
-      if(r.code!==0) throw new Error('Committed on this Mac but not pushed. Nothing was overwritten. Ask in the Project chat to sort out the vault:\n'+(r.stderr||r.stdout).trim());
+      let said='';
+      for(let attempt=1;;attempt++){
+        r=await sh(`${G} fetch -q && ${G} merge --ff-only -q '@{u}'`,home);
+        if(r.code!==0) throw new Error((attempt===1?'Stopped before changing anything. ':'Nothing was pushed and your change was taken back. ')+'The vault pull failed:\n'+(r.stderr||r.stdout).trim());
+        r=await sh(`${sq(p.py)} ${sq(script(p,spec.script))} ${spec.args.map(sq).join(' ')} --vault ${V}`,home);
+        if(r.code!==0) throw new Error('Nothing was committed. The script refused:\n'+(r.stderr||r.stdout).trim());
+        said=lastLine(String(r.stdout||'').split('\n').filter(l=>!/^dashboard: stale/.test(l)).join('\n'));
+        r=await sh(`${G} add -A -- ${scope} && if ${G} diff --cached --quiet -- ${scope}; then echo nothing to commit; else ${G} commit -q -m ${sq(spec.message+' (app)')} -- ${scope}; fi`,home);
+        if(r.code!==0) throw new Error('The change was made on this Mac but the commit failed:\n'+(r.stderr||r.stdout).trim());
+        if(/nothing to commit/.test(r.stdout)) break;
+        r=await sh(`${G} push -q`,home);
+        if(r.code===0) break;
+        if(attempt>=2) throw new Error('Committed on this Mac but not pushed, because the vault on GitHub changed twice while this ran. Nothing was overwritten. Press Refresh and try again, or ask in the Project chat:\n'+(r.stderr||r.stdout).trim());
+        // Someone pushed first: take back only this commit and its files (they were clean before), then redo.
+        r=await sh(`${G} reset -q --soft HEAD~1 && ${G} restore -q --staged --worktree -- ${scope} && ${G} clean -fdq -- ${scope}`,home);
+        if(r.code!==0) throw new Error('Committed on this Mac but not pushed, and taking the commit back failed. Ask in the Project chat to sort out the vault:\n'+(r.stderr||r.stdout).trim());
+      }
       sessionStorage.setItem('jh-done',spec.title+': done and pushed. '+said+'\nThe web dashboard updates at its next rebuild, or press Refresh web dashboard.');
       location.reload();
     }catch(e){banner(String(e.message||e),'bad');busy=false;setBusy(false);}
@@ -151,7 +147,7 @@ function showSettings(){
   const box=$('settings'), c=appCfg();
   const v=el('input',{value:c.vault,'aria-label':'Vault folder'}), py=el('input',{value:c.python,'aria-label':'Python command'});
   box.replaceChildren(el('b',null,'Settings'),
-    el('label',null,'Your vault folder. The app reads its GitHub address here, then works in its own copy at ~/.job-hunt-app/vault',v),
+    el('label',null,'Vault folder (a git clone of the vault)',v),
     el('label',null,'Python command (needs PyYAML)',py),
     el('button',{on:{click:()=>{localStorage.setItem(CFG_KEY,JSON.stringify({vault:v.value.trim(),python:py.value.trim()}));location.reload();}}},'Save and reload'),
     el('button',{on:{click:()=>{box.hidden=true;}}},'Close'));
