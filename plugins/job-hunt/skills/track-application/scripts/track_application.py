@@ -35,9 +35,11 @@ HERE = Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parents[2] / "ingest-postings" / "scripts"))
 sys.path.insert(0, str(HERE.parents[2] / "mail-check" / "scripts"))
 sys.path.insert(0, str(HERE.parents[2] / "check-resume" / "scripts"))
+sys.path.insert(0, str(HERE.parents[2] / "find-postings" / "scripts"))
 import ledger  # noqa: E402
 import graph_tags  # noqa: E402
 from resume_lib import packet_pdf  # noqa: E402
+import pay_band  # noqa: E402
 from mail_check import split_note, fm_get, fm_set, RANK, TERMINAL, OUT_RANK, app_notes, app_folder, resolve_app  # noqa: E402
 
 STATUSES = ("draft", "ready", "applied", "screening", "interviewing", "offer", "rejected", "withdrawn")
@@ -387,7 +389,7 @@ def wrapup(a):
     p = find_app(v, a.app)
     d = p.parent
     rel = d.relative_to(v)
-    post_fm, _ = split_note((d / "posting.md").read_text())
+    post_fm, post_body = split_note((d / "posting.md").read_text())
     app_text = (v / "profile" / "applicant.md").read_text()
     li = re.search(r"LinkedIn:\s*(https?://\S+)", app_text)
     if not li:
@@ -398,6 +400,11 @@ def wrapup(a):
     if None in (target, thr, pct):
         die("profile/criteria.yaml salary needs target_ask, threshold and percent_of_range")
     b = band(fm_get(post_fm, "salary"))
+    from_text = ""
+    if not b:  # salary field blank: fall back to a dollar range in the posting text
+        t = pay_band.band_in_text(post_body)
+        if t:
+            b, from_text = t[:2], " Read from the posting text; the salary field is blank."
     note = None
     if not b:
         number = target
@@ -414,6 +421,7 @@ def wrapup(a):
             note = f"Posted range ${lo:,.0f} to ${hi:,.0f}. ${number:,.0f} is {up:.0f}% up the band, ${hi - number:,.0f} under the top."
         else:
             note = f"Posted figure ${hi:,.0f}. No range math."
+        note += from_text
     number = int(number)
     url = fm_get(post_fm, "url")
     if a.json:  # for the Mac app's to-do details: absolute paths, nothing copied

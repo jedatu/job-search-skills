@@ -221,11 +221,14 @@ function drawApps(){
 }
 $('fq').addEventListener('input',drawApps); st.addEventListener('change',drawApps); drawApps();
 
+// MM/DD/YYYY for pasting into application forms; anything else is shown as stored.
+const usDate = iso => { const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||''); return m ? m[2]+'/'+m[3]+'/'+m[1] : (iso||''); };
 for (const w of D.weeks) {
   const c = el('details',{class:'card',style:'margin:6px 0'},
-    el('summary',null,el('b',null,w.start+' to '+w.end+': '),w.count+(w.count===1?' application':' applications'))),
+    el('summary',null,el('b',null,usDate(w.start)+' to '+usDate(w.end)+': '),w.count+(w.count===1?' application':' applications'))),
     tb = el('tbody');
-  for (const a of w.apps) tb.append(el('tr',null,el('td',null,a.applied),el('td',null,a.company),el('td',null,a.role),el('td',null,el('span',{class:'pill'},a.status))));
+  for (const a of w.apps) tb.append(el('tr',null,el('td',null,usDate(a.applied)),el('td',null,a.company),
+    el('td',null,/^https:\/\//.test(a.url||'')?el('a',{href:a.url,target:'_blank',rel:'noopener'},a.role):a.role),el('td',null,el('span',{class:'pill'},a.status))));
   if (w.apps.length) c.append(el('div',{class:'tbl'},el('table',null,tb)));
   if (w.apps.length && w === D.weeks[0]) c.open = true;
   $('weeks').append(c);

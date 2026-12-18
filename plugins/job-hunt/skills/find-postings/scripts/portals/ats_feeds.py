@@ -4,19 +4,39 @@ Translation step: these feeds take no query. The portal's input is a list of com
 boards from profile/portals.yaml. Search criteria are applied by the shared filter.
 Hosts to allow: boards-api.greenhouse.io, api.lever.co, api.ashbyhq.com. No key."""
 import lib
+import pay_band
 
 MAX_PAGES = 20
 PAGE = 100
 
 
+def greenhouse_pay(j, text):
+    """(salary, pay_min, pay_max) for one Greenhouse job. The structured pay_input_ranges come first
+    (USD ranges only; several zones give lowest min to highest max). Otherwise the first dollar range
+    in the job text. (None, None, None) when neither has one."""
+    usd = [r for r in j.get("pay_input_ranges") or []
+           if (r.get("currency_type") or "USD").upper() == "USD" and r.get("max_cents")]
+    if usd:
+        lo = min((r.get("min_cents") or r["max_cents"]) for r in usd) / 100
+        hi = max(r["max_cents"] for r in usd) / 100
+        if hi >= 20000:
+            return pay_band.money(lo, hi), int(lo), int(hi)
+    b = pay_band.band_in_text(text)
+    if b:
+        return b[2], b[0], b[1]
+    return None, None, None
+
+
 def _greenhouse(board, ctx):
-    d = lib.fetch_json(f"https://boards-api.greenhouse.io/v1/boards/{board}/jobs?content=true")
+    d = lib.fetch_json(f"https://boards-api.greenhouse.io/v1/boards/{board}/jobs?content=true&pay_transparency=true")
     out = []
     for j in d.get("jobs", []):
+        text = lib.strip_html(j.get("content"))
+        salary, lo, hi = greenhouse_pay(j, text)
         out.append(lib.posting(
             "greenhouse", j.get("absolute_url"), j.get("company_name") or board, j.get("title"),
-            lib.strip_html(j.get("content")), location=(j.get("location") or {}).get("name"),
-            posted=j.get("first_published") or j.get("updated_at")))
+            text, location=(j.get("location") or {}).get("name"),
+            posted=j.get("first_published") or j.get("updated_at"), salary=salary, pay_min=lo, pay_max=hi))
     return out, 1, "no_more_pages"
 
 

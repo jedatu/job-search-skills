@@ -66,7 +66,7 @@ def weekly(sent, today):
     while w >= first:
         items = sorted(by.get(w, []), key=lambda a: (a["applied"], a["company"]))
         out.append({"start": w.isoformat(), "end": (w + timedelta(days=6)).isoformat(), "count": len(items),
-                    "apps": [{k: a[k] for k in ("folder", "company", "role", "status", "applied")} for a in items]})
+                    "apps": [{k: a[k] for k in ("folder", "company", "role", "status", "applied", "url")} for a in items]})
         w -= timedelta(days=7)
     return out
 

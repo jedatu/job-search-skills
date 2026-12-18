@@ -38,12 +38,14 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "ingest-postings" / "scripts"))
+sys.path.insert(0, str(HERE.parents[1] / "find-postings" / "scripts"))
 try:
     import yaml
 except ImportError:
     sys.exit("rank-postings needs PyYAML: pip install pyyaml")
 import ledger  # noqa: E402
 import graph_tags  # noqa: E402
+import pay_band  # noqa: E402
 sys.path.insert(0, str(HERE))
 import skill_levels  # noqa: E402
 
@@ -201,7 +203,12 @@ def auto_read(fm, text, cfg):
         if re.search(r"(?<![A-Za-z0-9])" + re.escape(kw) + r"(?![A-Za-z0-9])", body, re.I):
             gates.append("gate:keyword")
             break
-    return {"company_type": company_type(fm.get("company", ""), cfg), "country": country, "work_mode": mode, "place": seg, "band": parse_band(fm.get("salary", "")), "gates": gates}
+    band, source = parse_band(fm.get("salary", "")), "salary"
+    if not band:  # salary blank but the posting text has a dollar range, as on older Greenhouse ingests
+        b = pay_band.band_in_text(text)
+        band, source = (b[:2], "text") if b else (None, None)
+    return {"company_type": company_type(fm.get("company", ""), cfg), "country": country, "work_mode": mode, "place": seg,
+            "band": band, "band_source": source, "gates": gates}
 
 
 def preferred_place(place, cfg):

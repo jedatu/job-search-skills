@@ -258,6 +258,18 @@ class T(unittest.TestCase):
         self.assertEqual(self.ledger(k)["score"], 59)
         self.assertIn("status: new", self.note().read_text())
 
+    def test_band_from_text_when_salary_blank(self):
+        self.ingest([P(1, text="Build things. Raised $40M.\n\nUS Base Salary Pay Range$175,000\u2014$245,000 USD")])
+        j = next(iter(self.queue().values()))
+        self.assertEqual((j["auto"]["band"], j["auto"]["band_source"]), ([175000, 245000], "text"))
+        self.apply([{"key": j["key"], "dims": DIMS(80), "reasons": ["align:track"]}])
+        led = self.ledger(j["key"])
+        self.assertEqual(led["score"], 85)
+        self.assertIn("pay:above_target", led["reasons"])
+        self.ingest([P(2, salary="$190K - $230K", text="Other roles pay $90,000 - $100,000.")])
+        j2 = next(iter(self.queue().values()))
+        self.assertEqual((j2["auto"]["band"], j2["auto"]["band_source"]), ([190000, 230000], "salary"))
+
     def test_pay_only_raises(self):
         self.ingest([P(1, salary="$90K – $120K")])
         j = next(iter(self.queue().values()))

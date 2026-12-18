@@ -8,7 +8,15 @@
     "name": "Remote - US"
    },
    "updated_at": "2026-12-10T12:00:00Z",
-   "content": "&lt;p&gt;Lead a team.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Python&lt;/li&gt;&lt;/ul&gt;"
+   "content": "&lt;p&gt;Lead a team.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Python&lt;/li&gt;&lt;/ul&gt;",
+   "pay_input_ranges": [
+    {
+     "min_cents": 18000000,
+     "max_cents": 24000000,
+     "currency_type": "USD",
+     "title": "US Base Salary Pay Range"
+    }
+   ]
   },
   {
    "title": "Sales Engineer Intern",
