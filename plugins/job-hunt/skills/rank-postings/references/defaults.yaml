@@ -24,3 +24,5 @@ location:              # points added after weighting; relocation lowers, never 
   preferred_places: []       # state codes ("OR") or city and state names ("Orlando"); the applicant's list goes in criteria.yaml
 company:               # needs profile/companies.yaml when the bonus is not 0
   non_tech_bonus: 0    # points for a company the profile marks non_tech; 0 turns it off
+skills:                # requirement rules; levels come from profile/skills.yaml (see scripts/skill_levels.py)
+  core_some_cap: 59    # highest total score when a core language of the job is only at "some"

@@ -14,14 +14,22 @@
   rank_postings.py apply --vault V --input judgments.jsonl [--dry-run]
       Combines the agent's judgments with the deterministic gates and adjustments, then writes the
       note frontmatter (moves it to postings/shortlist/ at shortlist_min) and the ledger line.
+  rank_postings.py retag --vault V --input tags.jsonl [--dry-run]
+      Backfill for postings ranked before required, preferred and core were tagged. Line:
+      {"key":"..","technologies":[],"preferred":[],"core":[]}. Replaces the technology lists and every
+      skills:missing, skills:core_some and excl:core code, keeps the score unless the core cap lowers it,
+      and moves the note between inbox and shortlist to match. Gated postings are refused.
 
 Judgment line: {"key":"..", "dims":{"technical":0-100,"experience":..,"alignment":..,"culture":..},
   "gates":["gate:.."], "reasons":["skills:missing:go"], "stretch":false, "technologies":[],
-  "certifications":[], "summary":"Location. FIT: a, b. GAP: c, d.", "work_mode":"remote|hybrid|onsite" (optional), "country":"US" (optional),
+  "preferred":[], "core":[], "certifications":[], "summary":"Location. FIT: a, b. GAP: c, d.", "work_mode":"remote|hybrid|onsite" (optional), "country":"US" (optional),
   "salary_bottom":int, "salary_top":int (optional, when the band is in the text not the note)}
 dims and summary may be omitted when gates is non-empty. summary is 30 words or fewer. An excl:<rule> code
 (excl:stack, excl:language; the script adds excl:pay) keeps the score but marks the posting Excluded: it is
-never shortlisted and stays in postings/inbox/. Exit 2 when any line is rejected; valid lines still apply."""
+never shortlisted and stays in postings/inbox/.
+technologies is every technology the posting names; preferred (nice to have) and core (the main work of the
+job) are subsets of it. The script turns them into skills:missing, skills:core_some and excl:core codes from
+profile/skills.yaml (see skill_levels.py); the agent never writes those codes. Exit 2 when any line is rejected; valid lines still apply."""
 import argparse
 import json
 import re
@@ -36,8 +44,11 @@ except ImportError:
     sys.exit("rank-postings needs PyYAML: pip install pyyaml")
 import ledger  # noqa: E402
 import graph_tags  # noqa: E402
+sys.path.insert(0, str(HERE))
+import skill_levels  # noqa: E402
 
 DIMS = ("technical", "experience", "alignment", "culture")
+SCRIPT_SKILL_CODE = re.compile(r"^(skills:(missing|core_some):|excl:core:)")
 AGENT_CODE = re.compile(r"^((skills|exp|align|culture|track):[a-z0-9_:+.#-]+|gate:[a-z_]+|excl:(stack|language))$")
 STATES = ("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH "
           "OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC").split()
@@ -101,6 +112,7 @@ def config(vault):
                 sys.exit(f"profile/companies.yaml: {name}: type must be tech or non_tech")
             cfg["_companies"][norm_company(name)] = e["type"]
     cfg["_sal"] = sal
+    cfg["_levels"] = skill_levels.load(vault)
     cfg["_searches"] = searches
     return cfg
 
@@ -260,6 +272,8 @@ def check_judgment(j):
         return "missing key"
     gates, reasons = j.get("gates") or [], j.get("reasons") or []
     for c in gates + reasons:
+        if isinstance(c, str) and SCRIPT_SKILL_CODE.match(c):
+            return f"{c} is set by the script from technologies, preferred and core; leave it out"
         if not isinstance(c, str) or not AGENT_CODE.match(c):
             return f"bad reason code {c!r}"
     if any(not c.startswith("gate:") for c in gates):
@@ -279,16 +293,31 @@ def check_judgment(j):
             return "reasons needs at least one code for an ungated posting, such as skills:strong, skills:missing:<tech>, align:track or align:domain"
     if j.get("stretch") is not None and not isinstance(j["stretch"], bool):
         return "stretch must be true or false"
-    for k in ("technologies", "certifications"):
-        v = j.get(k, [])
-        if not isinstance(v, list) or any(not isinstance(x, str) for x in v):
-            return f"{k} must be a list of strings"
+    err = check_tech(j)
+    if err:
+        return err
     if j.get("work_mode") not in (None, "remote", "hybrid", "onsite"):
         return "work_mode must be remote, hybrid or onsite"
     return None
 
 
-OPTIONAL_FM = ("summary",)
+def check_tech(j):
+    for k in ("technologies", "preferred", "core", "certifications"):
+        v = j.get(k, [])
+        if not isinstance(v, list) or any(not isinstance(x, str) for x in v):
+            return f"{k} must be a list of strings"
+    return skill_levels.check_subsets(j.get("technologies") or [], j.get("preferred") or [], j.get("core") or [])
+
+
+def tech_result(j, cfg):
+    """(codes, cap, unrated, frontmatter updates) for the posting's technologies."""
+    tech, pref, core = j.get("technologies") or [], j.get("preferred") or [], j.get("core") or []
+    codes, cap, unrated = skill_levels.assess(tech, pref, core, cfg["_levels"])
+    upd = {"technologies": json.dumps(tech), "tech_preferred": json.dumps(pref), "tech_core": json.dumps(core)}
+    return codes, cap, unrated, upd
+
+
+OPTIONAL_FM = ("summary", "tech_preferred", "tech_core")
 
 
 def set_fm(block, updates):
@@ -332,7 +361,7 @@ def cmd_queue(a):
 def cmd_apply(a):
     cfg = config(a.vault)
     notes = find_notes(a.vault)
-    rejects, done, seen = [], [], set()
+    rejects, done, seen, all_unrated = [], [], set(), set()
     for n, line in enumerate(Path(a.input).read_text().splitlines(), 1):
         if not line.strip():
             continue
@@ -355,20 +384,23 @@ def cmd_apply(a):
         auto = auto_read(fm, text[m.end():], cfg)
         gates = list(dict.fromkeys((j.get("gates") or []) + auto["gates"]))
         adj, codes = adjustments(auto, j, cfg)
-        reasons = list(dict.fromkeys(gates + (j.get("reasons") or []) + codes))
+        tcodes, cap, unrated, tupd = tech_result(j, cfg)
+        all_unrated.update(unrated)
+        reasons = list(dict.fromkeys(gates + (j.get("reasons") or []) + ([] if gates else tcodes) + codes))
         excluded = any(c.startswith("excl:") for c in reasons)
         if gates:
             score, dest, status = None, "inbox", "new"
         else:
             raw = sum(cfg["weights"][d] * j["dims"][d] for d in DIMS)
             score = max(0, min(100, round(raw + adj)))
+            if cap:
+                score = min(score, cfg["skills"]["core_some_cap"])
             short = score >= cfg["shortlist_min"] and not excluded
             dest, status = ("shortlist", "shortlisted") if short else ("inbox", "new")
         if fm.get("status") in ("picked", "passed", "applied"):
             status = fm["status"]  # the applicant's decision stays
         upd = {"score": "" if score is None else score, "reasons": json.dumps(reasons), "stretch": str(bool(j.get("stretch"))).lower(),
-               "technologies": json.dumps(j.get("technologies") or []), "certifications": json.dumps(j.get("certifications") or []),
-               "criteria_v": cfg["_v"], "status": status}
+               "certifications": json.dumps(j.get("certifications") or []), "criteria_v": cfg["_v"], "status": status, **tupd}
         if not gates:
             upd["summary"] = json.dumps(j["summary"].strip(), ensure_ascii=False)
         done.append((j["key"], fm, score, gates, reasons, path, dest, m, text, upd))
@@ -384,7 +416,7 @@ def cmd_apply(a):
                 path.unlink()
             ledger.update_line(a.vault, key, {"score": score, "reasons": reasons, "criteria_v": cfg["_v"]})
     counts = {}
-    for _, _, score, gates, *_ in done:
+    for _, _, score, gates, reasons, *_ in done:
         b = "gated" if gates else "excluded" if any(c.startswith("excl:") for c in reasons) else band_name(score, cfg)
         counts[b] = counts.get(b, 0) + 1
     print(("dry run: " if a.dry_run else "") + f"ranked {len(done)}, rejected {len(rejects)}; " +
@@ -395,6 +427,86 @@ def cmd_apply(a):
         un = sorted({fm.get("company") for _, fm, *_ in done if company_type(fm.get("company", ""), cfg) == "unclassified"})
         if un:
             print(f"unclassified companies (research, then add to profile/companies.yaml): {', '.join(un)}")
+    print_unrated(all_unrated)
+    for r in rejects:
+        print("rejected " + r, file=sys.stderr)
+    sys.exit(2 if rejects else 0)
+
+
+def print_unrated(unrated):
+    if unrated:
+        print("technologies profile/skills.yaml does not rate (no gap counted; ask the applicant for a level, then retag): "
+              + ", ".join(sorted(unrated, key=str.lower)))
+
+
+def cmd_retag(a):
+    cfg = config(a.vault)
+    notes = find_notes(a.vault)
+    rejects, done, seen, all_unrated = [], [], set(), set()
+    for n, line in enumerate(Path(a.input).read_text().splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            j = json.loads(line)
+        except json.JSONDecodeError as e:
+            rejects.append(f"line {n}: invalid JSON: {e}")
+            continue
+        err = None if isinstance(j, dict) and j.get("key") else "missing key"
+        err = err or check_tech(j)
+        if not err and j["key"] in seen:
+            err = "duplicate key in input"
+        if not err and j["key"] not in notes:
+            err = f"no inbox or shortlist note for key {j['key']}"
+        if not err:
+            text, m, fm = read_note(notes[j["key"]])
+            old = fm.get("reasons") if isinstance(fm.get("reasons"), list) else []
+            if any(c.startswith("gate:") for c in old):
+                err = "gated posting: nothing to retag"
+            elif not str(fm.get("score", "")).strip().isdigit():
+                err = "posting is not ranked yet: rank it with apply"
+        if err:
+            rejects.append(f"line {n}: {err}")
+            continue
+        seen.add(j["key"])
+        path = notes[j["key"]]
+        tcodes, cap, unrated, tupd = tech_result(j, cfg)
+        all_unrated.update(unrated)
+        overrides = {c for c in old if c.startswith("override:")}
+        tcodes = [c for c in tcodes if "override:" + c[5:] not in overrides]
+        late = ("loc:", "pay:", "company:", "override:")  # script codes stay after the judgment codes, as apply writes them
+        kept = [c for c in old if not SCRIPT_SKILL_CODE.match(c)]
+        reasons = list(dict.fromkeys([c for c in kept if not c.startswith(late)] + tcodes + [c for c in kept if c.startswith(late)]))
+        old_score = int(fm["score"])
+        score = min(old_score, cfg["skills"]["core_some_cap"]) if cap else old_score
+        excluded = any(c.startswith("excl:") for c in reasons)
+        short = score >= cfg["shortlist_min"] and not excluded
+        dest, status = ("shortlist", "shortlisted") if short else ("inbox", "new")
+        if fm.get("status") in ("picked", "passed", "applied"):
+            status = fm["status"]
+            dest = path.parent.name  # the applicant's decision stays, and so does the note
+        upd = {"score": score, "reasons": json.dumps(reasons), "status": status, **tupd}
+        done.append((j["key"], fm, old_score, score, old, reasons, path, dest, m, text, upd))
+    if not a.dry_run:
+        verticals = graph_tags.load_verticals(a.vault)
+        for key, fm, old_score, score, old, reasons, path, dest, m, text, upd in done:
+            new = graph_tags.retag("---\n" + set_fm(m.group(1), upd) + "\n---\n" + text[m.end():], verticals)
+            target = Path(a.vault) / "postings" / dest / path.name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(new)
+            if target != path:
+                path.unlink()
+            ledger.update_line(a.vault, key, {"score": score, "reasons": reasons})
+    moved = sum(1 for d in done if d[7] != d[6].parent.name)
+    capped = sum(1 for d in done if d[3] < d[2])
+    newly_excl = sum(1 for d in done if any(c.startswith("excl:") for c in d[5]) and not any(c.startswith("excl:") for c in d[4]))
+    print(("dry run: " if a.dry_run else "") + f"retagged {len(done)}, rejected {len(rejects)}; "
+          f"capped {capped}, newly excluded {newly_excl}, moved {moved}")
+    for key, fm, old_score, score, old, reasons, path, dest, *_ in done:
+        gone = [c for c in old if c not in reasons]
+        added = [c for c in reasons if c not in old]
+        if gone or added or score != old_score:
+            print(f"  {old_score}->{score}  {fm.get('company')} | {fm.get('title')}  +{added} -{gone}")
+    print_unrated(all_unrated)
     for r in rejects:
         print("rejected " + r, file=sys.stderr)
     sys.exit(2 if rejects else 0)
@@ -456,6 +568,10 @@ def main():
     p.add_argument("--vault", required=True)
     p.add_argument("--input", required=True)
     p.add_argument("--dry-run", action="store_true")
+    t = sub.add_parser("retag")
+    t.add_argument("--vault", required=True)
+    t.add_argument("--input", required=True)
+    t.add_argument("--dry-run", action="store_true")
     r = sub.add_parser("reinstate")
     r.add_argument("--vault", required=True)
     r.add_argument("--keys", required=True)
@@ -463,7 +579,7 @@ def main():
     s.add_argument("--vault", required=True)
     s.add_argument("--keys", required=True)
     a = ap.parse_args()
-    {"queue": cmd_queue, "apply": cmd_apply, "reinstate": cmd_reinstate, "pass": cmd_pass}[a.cmd](a)
+    {"queue": cmd_queue, "apply": cmd_apply, "retag": cmd_retag, "reinstate": cmd_reinstate, "pass": cmd_pass}[a.cmd](a)
 
 
 if __name__ == "__main__":

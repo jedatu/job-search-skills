@@ -27,6 +27,7 @@ search strategy, resume, LinkedIn, interview prep, offer review and negotiation.
 | `profile/resume-em.md`, `resume-ic.md` | The two resume bases |
 | `profile/bullet-bank.md`, `summary-bank.md` | All approved resume wording |
 | `profile/criteria.yaml`, `companies.yaml` | Salary rule values, scoring overrides, company types |
+| `profile/skills.yaml` | Skill levels (strong, some, none) that decide posting gaps |
 | `profile/ranking-rubric.md` | Scoring guide for ranking. Not resume wording |
 | `profile/searches.yaml`, `portals.yaml` | All search criteria, portal switches and watch lists |
 | `profile/application-answers.md`, `coaching-notes.md` | Form answers, search strategy notes |

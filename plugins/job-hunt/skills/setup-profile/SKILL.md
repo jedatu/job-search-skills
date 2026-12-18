@@ -31,6 +31,7 @@ Builds and refreshes everything under `profile/`, the only place applicant facts
 - `searches.yaml`: each track has `titles_keep`, locations allow remote or an onsite city, `max_age_days`.
 - `portals.yaml`: known portal names, boolean switches, a valid aggregator provider, at least one way to find postings.
 - `companies.yaml`: each company type is `tech` or `non_tech`.
+- `skills.yaml`: at least one technology, each with `level` strong, some or none and `kind` language or platform; no alias names two technologies.
 - `career-narrative.md`: every section is marked Locked or Open. Warns on narrative headings missing from `career-index.md`.
 - `check-resume` passes on each resume base.
 - Warns on any file outside `profile/` that holds a number equal to the walk-away figure. Posted pay can match by chance, so confirm each. The figure itself is never printed.
