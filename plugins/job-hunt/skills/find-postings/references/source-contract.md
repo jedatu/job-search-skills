@@ -6,7 +6,8 @@ Required: `source`, `url`, `company`, `title`, `text` (all non-empty strings).
 
 Optional, used by the shared filter and later by ranking: `location`, `remote` (bool),
 `posted` (ISO date or epoch), `salary` (as posted), `pay_min`, `pay_max` (annual USD
-numbers when known), `apply_is_direct`, `publisher`. `ingest-postings` owns the final schema
+numbers when known; `lib.posting` writes `salary` from them when a portal gives only numbers),
+`apply_is_direct`, `publisher`. `ingest-postings` owns the final schema
 and may ignore extras.
 
 ## Run report line

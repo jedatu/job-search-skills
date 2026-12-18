@@ -17,7 +17,7 @@ Scores postings that `ingest-postings` wrote. Judgment (the four dimensions) com
 ## Steps
 
 1. Check `profile/` has the files above and PyYAML imports. If anything is missing, say exactly what and stop.
-2. `python3 scripts/rank_postings.py queue --vault <vault>` lists unranked postings (criteria_v blank) as JSONL with the script's reading of location, work mode, pay band and gates. `--stale` adds postings ranked under an older `criteria_v`. Zero queued: say so and stop.
+2. `python3 scripts/rank_postings.py queue --vault <vault>` lists unranked postings (criteria_v blank) as JSONL with the script's reading of location, work mode, pay band and gates. When the note's `salary` is blank the script reads the band from a dollar range in the posting text and sets `band_source: text`. `--stale` adds postings ranked under an older `criteria_v`. Zero queued: say so and stop.
 3. Read the profile once. Then for each queued posting read its note and write one judgment line to `<work>/judgments.jsonl`:
    - **Gates, no score.** Put a code in `gates` when the posting is in a domain the profile marks out of scope, hits a stated deal-breaker, needs a clearance, or restricts work to people outside the US. A gated posting needs no `dims`. The script adds `gate:non_us`, `gate:title_dropped` and `gate:keyword` itself; check its location reading when the country or work mode is `unknown` (a bare "United States" says nothing about remote) and the text settles it, and set `country` or `work_mode` in the line to correct it.
    - **Dimensions, each 0 to 100.** Weights are 30% technical, 25% experience, 30% alignment, 15% culture.

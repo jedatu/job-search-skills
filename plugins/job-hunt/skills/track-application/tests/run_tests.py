@@ -301,6 +301,10 @@ class T(unittest.TestCase):
             self.assertNotIn("111111", r.stdout)
             self.assertIn("Resume: PDF missing | [MD](applications/2026-12/", r.stdout)
         self.assertIn("Cover letter: none", self.run_ta("wrapup", "--app", self.A).stdout)
+        post.write_text(base + "\nUS Base Salary Pay Range$175,000\u2014$245,000 USD\n")  # salary blank, band in the text
+        out = self.run_ta("wrapup", "--app", self.A).stdout
+        self.assertIn("Bare number: 235000", out)
+        self.assertIn("Read from the posting text; the salary field is blank.", out)
 
     def test_wrapup_library_attaches_file_cards(self):
         self.make()

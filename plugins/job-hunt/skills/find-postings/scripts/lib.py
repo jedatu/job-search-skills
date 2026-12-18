@@ -9,6 +9,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pay_band  # noqa: E402
+
 try:
     import yaml
 except ImportError:  # fail loudly, no fallback parser
@@ -84,6 +87,12 @@ def posting(source, url, company, title, text, **extra):
     out = {"source": source, "url": url or "", "company": company or "",
            "title": title or "", "text": text or ""}
     out.update({k: v for k, v in extra.items() if v not in (None, "")})
+    if not out.get("salary") and out.get("pay_max"):  # numbers only, as Lever and JSearch give: keep a salary string too
+        try:
+            if float(out["pay_max"]) >= 20000:  # annual only; an hourly figure stays out of salary
+                out["salary"] = pay_band.money(out.get("pay_min") or out["pay_max"], out["pay_max"])
+        except (TypeError, ValueError):
+            pass
     return out
 
 
