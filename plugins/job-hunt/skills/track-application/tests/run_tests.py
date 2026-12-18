@@ -321,6 +321,24 @@ class T(unittest.TestCase):
         self.assertEqual(cards, [str(lib / up.name), str(lib / "Casey-Example-Initech-resume-2026-12-17-1745.md"), str(lib / "cover-letter.md")])
         self.assertEqual((lib / up.name).read_text(), "upload")
 
+    def test_wrapup_json_for_the_app(self):
+        self.make()
+        (self.vault / "profile/criteria.yaml").write_text("salary:\n  basis: base\n  target_ask: 225000\n  threshold: 200000\n  percent_of_range: 85\n  walk_away: 111111\n")
+        d = self.vault / "applications/2026-12" / self.A
+        (d / "resume.md").write_text("x")
+        up = d / "Casey-Example-Initech-resume-2026-12-17-1745.pdf"
+        up.write_text("upload")
+        r = self.run_ta("wrapup", "--app", self.A, "--json")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        j = json.loads(r.stdout)
+        self.assertEqual(j["folder"], str(d.resolve()))
+        self.assertEqual(j["resume"], {"md": str((d / "resume.md").resolve()), "pdf": str(up.resolve())})
+        self.assertEqual(j["cover_letter"], {"md": None, "pdf": None})
+        self.assertEqual(j["number"], 225000)
+        self.assertIn("linkedin.com", j["linkedin"])
+        self.assertNotIn("111111", r.stdout)
+        self.assertFalse(list(self.tmp.glob("library*")))
+
     def test_missing_vault_profile(self):
         r = subprocess.run([sys.executable, str(SKILL / "scripts/track_application.py"), "list", "--vault", str(self.tmp)], capture_output=True, text=True)
         self.assertEqual(r.returncode, 1)
