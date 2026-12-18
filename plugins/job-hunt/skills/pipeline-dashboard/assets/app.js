@@ -7,7 +7,7 @@ const CFG_KEY = 'jh-app-cfg';
 const RANKS = {draft:0, ready:1, applied:2, screening:3, interviewing:4, offer:5};
 
 function appCfg(){let c={};try{c=JSON.parse(localStorage.getItem(CFG_KEY)||'{}');}catch(e){}
-  return {vault:c.vault||'~/Documents/job-search-data', python:c.python||'python3'};}
+  return {vault:c.vault||'~/Workspaces/job-search-data', python:c.python||'python3'};}
 function sq(s){return "'"+String(s).replace(/'/g,"'\\''")+"'";}
 function firstLine(t){return String(t||'').trim().split('\n')[0];}
 function lastLine(t){const l=String(t||'').trim().split('\n');return l[l.length-1]||'';}
@@ -66,6 +66,7 @@ function makeApp(desktop){
         notes.push('Scripts not updated: '+firstLine(r.stderr));
       }
       if(!await desktop.fs.exists(p.vault+'/profile')) throw new Error('No vault at '+p.vault+' (profile/ is missing). Set the vault folder in Settings.');
+      if(/\/(Documents|Desktop|Downloads)(\/|$)/.test(p.vault)) notes.push('Your vault is under '+p.vault.match(/\/(Documents|Desktop|Downloads)/)[1]+'. macOS blocks git there for this app, so pulls and buttons will fail. Move the vault out, for example to ~/Workspaces/job-search-data, and set it in Settings.');
       r=await sh(`${p.git} fetch -q && ${p.git} merge --ff-only -q '@{u}'`,home);
       if(r.code!==0) notes.push('Vault not pulled, so this shows the copy on this Mac: '+(r.stderr||r.stdout).trim());
       const out=(await desktop.os.tmpdir())+'/job-hunt-app';
