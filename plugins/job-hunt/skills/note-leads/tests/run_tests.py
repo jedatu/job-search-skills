@@ -143,6 +143,43 @@ class T(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("macOS", r.stderr)
 
+    def test_refresh_updates_status_cell_only(self):
+        ledger.append_lines(self.vault, "2026-12", [
+            {"key": "k3", "url": "https://boards.example.com/initech/jobs/3", "company": "Initech", "title": "EM", "source": "lever",
+             "found": "2026-12-11", "score": 62, "reasons": [], "decision": "passed", "outcome": None, "criteria_v": 1},
+            {"key": "k4", "url": "https://boards.example.com/hooli/jobs/4", "company": "Hooli", "title": "SWE", "source": "lever",
+             "found": "2026-12-11", "score": 66, "reasons": [], "decision": None, "outcome": None, "criteria_v": 1}])
+        app = self.vault / "applications" / "2026-12" / "acme-staff-engineer"
+        app.mkdir(parents=True)
+        (app / "posting.md").write_text("---\nkey: k1\nurl: https://boards.example.com/acme/jobs/1\n---\ntext\n")
+        (app / "application.md").write_text("---\ncompany: Acme Robotics\napplied: 2026-12-12\nstatus: interviewing\n---\n")
+
+        def row(url, name, status):
+            return (f'<tr><td><div><a href="{url}">{name}</a></div></td>' + TD.format("70 Good") + TD.format("2026-12-10")
+                    + TD.format(status) + TD.format("") + TD.format("Remote. FIT: x.") + "</tr>")
+        rows = [row("https://boards.example.com/acme/jobs/1", "Acme", "Not applied"),          # application: interviewing
+                row("https://boards.example.com/initech/jobs/3", "Initech", "Not applied"),    # ledger: passed
+                row("https://boards.example.com/hooli/jobs/4", "Hooli", "<b>Applied 2026-11-01</b>"),  # no application: keep
+                row("https://boards.example.com/old/jobs/9", "Old", "Not applied")]            # not in vault: keep
+        head = "<tr>" + "".join(TD.format(h) for h in ("Company", "Rank", "Found", "Status", "Salary", "Summary")) + "</tr>"
+        self.html.write_text("<div>NEW</div>\n<div>PROCESSED</div><table>" + head + "".join(rows) + "</table>")
+        out = self.tmp / "out.html"
+        r = self.run_cli("refresh", "--dry-run", "--html", str(self.html))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("status changes 2 (dry run", r.stdout)
+        r = self.run_cli("refresh", "--html", str(self.html), "--out", str(out), "--backup-dir", str(self.tmp / "bk"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        new = out.read_text()
+        self.assertIn("<b>Interviewing, applied 2026-12-12</b>", new)
+        self.assertIn("<div>Passed</div>", new)
+        self.assertIn("<b>Applied 2026-11-01</b>", new)
+        self.assertEqual(new.count("Not applied"), 1)
+        self.assertEqual(new.replace("<b>Interviewing, applied 2026-12-12</b>", "Not applied").replace("<div>Passed</div>", "<div>Not applied</div>")
+                         .replace("</div>\n</td>", "</div></td>"), self.html.read_text())
+        r = self.run_cli("refresh", "--html", str(out), "--out", str(self.tmp / "again.html"))
+        self.assertIn("status changes 0", r.stdout)
+        self.assertFalse((self.tmp / "again.html").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

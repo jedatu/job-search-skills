@@ -14,15 +14,16 @@ A helper pastes job links under NEW in a shared Apple Note. This skill turns eac
 
 ## Steps
 
-1. Pull the vault. `python3 scripts/note_leads.py check --vault <vault>`. It prints one JSON line per link: `new` or `seen` (already in the ledger, with its key and decision). If stderr says `nothing under NEW`, stop with one line and change nothing.
-2. A `seen` link needs no new posting. Clear it in step 8 and say which posting it matched.
-3. For each `new` link, strip tracking parameters and open the page. If a bot check appears, do not get past it. Look for the job on the employer's own careers page instead. If it cannot be read, leave the link in NEW and say so in the report.
-4. Prefer the employer's own posting URL (careers page, Greenhouse, Lever, Ashby, Workday) over an aggregator. Aggregators often get title, location or pay wrong. Use the employer URL in the posting. With none, use the link you have and add `(employer posting not found)` to the title.
-5. Check the same job is not already in the vault under another URL: `note_leads.py seen --vault <vault> --company "<company>" --title "<title>"`. If the same requisition is there, keep the old posting and only clear the link.
-6. Write one posting JSON line per job to `<work>/note.jsonl`, `source` `note`, with the page's own requirements and responsibilities as `text`. A closed page is ingested and marked with `rank_postings.py pass --closed`, per `ingest-postings` step 2a. Run `ingest-postings` on the file, then `rank-postings` on the new keys. Rank with `profile/ranking-rubric.md`; the rank-postings skill says how.
-7. Commit only `postings/inbox`, `postings/shortlist` and `postings/ledger`. Pull, then push. Run `pipeline-dashboard` when anything was ingested.
-8. Move what was handled to PROCESSED: `note_leads.py process --vault <vault> --keys <key>,<key> --frag <part of the NEW link unique to it>=<key>,...` (add `--expired <key>` for closed pages). It removes each named NEW entry, adds one row per key from the vault (company link and title, rank such as `74 Good`, `58 Excluded` or `Expired`, found date, status, pay, summary), skips a key whose link already has a row, and sorts the whole table by found date, newest first. It backs up the note first and refuses to write if the note changed since it was read. Leave unreadable links in NEW. `clear` still removes a NEW entry with no row, for a duplicate of an existing row.
-9. Report each new lead: company, title, score band, pay, the summary, and a link to the employer posting. Say what the person should confirm, such as a remote role's state list or Michigan eligibility. Say how many are Excluded and why. Use "they" for the helper. Say which links stay in NEW and why.
+1. Pull the vault. Bring PROCESSED statuses up to date: `python3 scripts/note_leads.py refresh --vault <vault>`. It rewrites only the Status cell of a row whose application or ledger decision changed (for example `Applied 2026-12-12`, `Interviewing, applied 2026-12-12`, `Passed`), never downgrades an Applied cell, and writes nothing when nothing changed. Report any changes it prints.
+2. `python3 scripts/note_leads.py check --vault <vault>`. It prints one JSON line per link: `new` or `seen` (already in the ledger, with its key and decision). If stderr says `nothing under NEW`, stop with one line and change nothing.
+3. A `seen` link needs no new posting. Clear it in step 9 and say which posting it matched.
+4. For each `new` link, strip tracking parameters and open the page. If a bot check appears, do not get past it. Look for the job on the employer's own careers page instead. If it cannot be read, leave the link in NEW and say so in the report.
+5. Prefer the employer's own posting URL (careers page, Greenhouse, Lever, Ashby, Workday) over an aggregator. Aggregators often get title, location or pay wrong. Use the employer URL in the posting. With none, use the link you have and add `(employer posting not found)` to the title.
+6. Check the same job is not already in the vault under another URL: `note_leads.py seen --vault <vault> --company "<company>" --title "<title>"`. If the same requisition is there, keep the old posting and only clear the link.
+7. Write one posting JSON line per job to `<work>/note.jsonl`, `source` `note`, with the page's own requirements and responsibilities as `text`. A closed page is ingested and marked with `rank_postings.py pass --closed`, per `ingest-postings` step 2a. Run `ingest-postings` on the file, then `rank-postings` on the new keys. Rank with `profile/ranking-rubric.md`; the rank-postings skill says how.
+8. Commit only `postings/inbox`, `postings/shortlist` and `postings/ledger`. Pull, then push. Run `pipeline-dashboard` when anything was ingested.
+9. Move what was handled to PROCESSED: `note_leads.py process --vault <vault> --keys <key>,<key> --frag <part of the NEW link unique to it>=<key>,...` (add `--expired <key>` for closed pages). It removes each named NEW entry, adds one row per key from the vault (company link and title, rank such as `74 Good`, `58 Excluded` or `Expired`, found date, status, pay, summary), skips a key whose link already has a row, and sorts the whole table by found date, newest first. It backs up the note first and refuses to write if the note changed since it was read. Leave unreadable links in NEW. `clear` still removes a NEW entry with no row, for a duplicate of an existing row.
+10. Report each new lead: company, title, score band, pay, the summary, and a link to the employer posting. Say what the person should confirm, such as a remote role's state list or Michigan eligibility. Say how many are Excluded and why. Use "they" for the helper. Say which links stay in NEW and why.
 
 ## One-time check
 
@@ -31,14 +32,14 @@ A helper pastes job links under NEW in a shared Apple Note. This skill turns eac
 ## Rules
 
 - Never send, apply, sign in or submit. Never write the private walk-away figure anywhere.
-- Only `process` and `clear` write to the note. `process` adds rows and reorders PROCESSED; it never edits or deletes an existing row.
+- Only `process`, `clear` and `refresh` write to the note. `process` adds rows and reorders PROCESSED; it never edits or deletes an existing row. `refresh` changes only Status cells.
 - Only one loop at a time. Stop the old loop before starting this one.
 - A loop run with nothing under NEW prints one line and exits. It makes no commit.
 
 ## Checks
 
-- After step 6 each new key has one note and one ledger line (`ledger.py lookup`).
-- `note_leads.py check` after step 8 lists only links left on purpose, and `reconcile` reports 0 rows missing from the ledger.
+- After step 7 each new key has one note and one ledger line (`ledger.py lookup`).
+- `note_leads.py check` after step 9 lists only links left on purpose, and `reconcile` reports 0 rows missing from the ledger.
 - No file outside `postings/` changed.
 
 ## Tests

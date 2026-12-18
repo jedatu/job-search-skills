@@ -13,7 +13,7 @@ what it runs. Stop any older loop first, and run only one.
 ## Prompt
 
 ```
-/loop 30m Process any new links under NEW in the shared leads Apple Note with the note-leads skill, against the vault at <vault path>. If NEW has nothing new, change nothing and report in one line.
+/loop 30m Process any new links under NEW in the shared leads Apple Note with the note-leads skill, against the vault at <vault path>. Each run first refreshes the Status column of PROCESSED from the vault. If NEW has nothing new and no status changed, change nothing and report in one line.
 ```
 
 ## Health
