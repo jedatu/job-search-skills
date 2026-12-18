@@ -157,7 +157,7 @@ class T(unittest.TestCase):
         def row(url, name, status):
             return (f'<tr><td><div><a href="{url}">{name}</a></div></td>' + TD.format("70 Good") + TD.format("2026-12-10")
                     + TD.format(status) + TD.format("") + TD.format("Remote. FIT: x.") + "</tr>")
-        rows = [row("https://boards.example.com/acme/jobs/1", "Acme", "Not applied"),          # application: interviewing
+        rows = [row("https://boards.example.com/acme/jobs/1", "Acme", "Not applied (two reqs, see 1234)"),          # application: interviewing
                 row("https://boards.example.com/initech/jobs/3", "Initech", "Not applied"),    # ledger: passed
                 row("https://boards.example.com/hooli/jobs/4", "Hooli", "<b>Applied 2026-11-01</b>"),  # no application: keep
                 row("https://boards.example.com/old/jobs/9", "Old", "Not applied")]            # not in vault: keep
@@ -170,14 +170,14 @@ class T(unittest.TestCase):
         r = self.run_cli("refresh", "--html", str(self.html), "--out", str(out), "--backup-dir", str(self.tmp / "bk"))
         self.assertEqual(r.returncode, 0, r.stderr)
         new = out.read_text()
-        self.assertIn("<b>Interviewing, applied 2026-12-12</b>", new)
+        self.assertIn("<b>Interviewing, applied 2026-12-12 (two reqs, see 1234)</b>", new)
         self.assertIn("<div>Passed</div>", new)
         self.assertIn("<b>Applied 2026-11-01</b>", new)
         self.assertEqual(new.count("Not applied"), 1)
-        self.assertEqual(new.replace("<b>Interviewing, applied 2026-12-12</b>", "Not applied").replace("<div>Passed</div>", "<div>Not applied</div>")
+        self.assertEqual(new.replace("<b>Interviewing, applied 2026-12-12 (two reqs, see 1234)</b>", "Not applied (two reqs, see 1234)").replace("<div>Passed</div>", "<div>Not applied</div>")
                          .replace("</div>\n</td>", "</div></td>"), self.html.read_text())
         r = self.run_cli("refresh", "--html", str(out), "--out", str(self.tmp / "again.html"))
-        self.assertIn("status changes 0", r.stdout)
+        self.assertIn("status changes 0", r.stdout)  # a kept note does not repeat on the next run
         self.assertFalse((self.tmp / "again.html").exists())
 
 
