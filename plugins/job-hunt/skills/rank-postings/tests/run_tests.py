@@ -120,6 +120,18 @@ class T(unittest.TestCase):
         self.assertTrue(list((self.vault / "postings/shortlist").glob("*.md")))
         self.assertNotEqual(self.run_rank("reinstate", "--keys", j["key"]).returncode, 0)  # no longer Excluded
 
+    def test_pass_undecided(self):
+        self.ingest([P(1)])
+        j = next(iter(self.queue().values()))
+        self.apply([{"key": j["key"], "dims": DIMS(90), "reasons": ["align:track"]}])
+        r = self.run_rank("pass", "--keys", j["key"])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.ledger(j["key"])["decision"], "passed")
+        notes = [p.read_text() for p in self.vault.glob("postings/*/*.md")]
+        self.assertTrue(any("status: passed" in t for t in notes))
+        self.assertNotEqual(self.run_rank("pass", "--keys", j["key"]).returncode, 0)  # already decided
+        self.assertNotEqual(self.run_rank("pass", "--keys", "nosuchkey").returncode, 0)
+
     def test_preferred_relocation_costs_less(self):
         self.set_overrides("{location: {relocation_preferred: -5, preferred_places: [OR, Orlando]}}")
         self.ingest([P(1, location="Portland, OR - Hybrid"), P(2, location="Orlando, FL - Hybrid"), P(3, location="Austin, TX - Hybrid"),

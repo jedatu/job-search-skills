@@ -2,6 +2,7 @@
 """Pipeline dashboard builder. Standard library only. Reads a vault, writes one self-contained HTML file.
 
   pipeline_dashboard.py build --vault V --out FILE [--today YYYY-MM-DD] [--json FILE]
+  pipeline_dashboard.py app --out FILE --skills-repo URL
 
 Reads applications/*/*/application.md, postings/{inbox,shortlist}/*.md, postings/ledger/*.jsonl,
 postings/runs/*.jsonl and profile/ (to tell which technologies and certifications the record holds).
@@ -67,6 +68,14 @@ def weekly(sent, today):
     return out
 
 
+PREPPED = re.compile(r"^- (\d{4}-\d{2}-\d{2}) interview done\b", re.M)
+
+
+def prepped_since(body, status_date):
+    """True when the timeline records "interview done" on or after the current status began: the interview happened."""
+    return any(not status_date or m.group(1) >= status_date for m in PREPPED.finditer(body))
+
+
 def load_applications(vault, today):
     apps = []
     for f in sorted((vault / "applications").glob("*/*/application.md")):
@@ -89,7 +98,8 @@ def load_applications(vault, today):
             "source": fm_get(fm, "source"), "found": found, "posted": posted, "url": url, "next_step": fm_get(fm, "next_step"), "next_step_date": fm_get(fm, "next_step_date"),
             "contacts": parse_list(fm_get(fm, "contacts")),
             "has_resume": (folder / "resume.md").is_file(), "has_letter": (folder / "cover-letter.md").is_file(),
-            "has_prep": (folder / "company-cheat-sheet.md").is_file() and (folder / "talking-points.md").is_file(),
+            "has_prep": ((folder / "company-cheat-sheet.md").is_file() and (folder / "talking-points.md").is_file())
+                        or prepped_since(body, fm_get(fm, "status_date")),
         })
     return apps
 
@@ -218,7 +228,7 @@ def build(vault, today):
             nd = d(a["next_step_date"])
             if nd and nd <= today:
                 todos.append({"kind": "due", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "age_found": age_found(a), "url": a["url"],
-                              "note": f"next step due {a['next_step_date']}: {a['next_step']}"})
+                              "note": f"next step due {a['next_step_date']}: {a['next_step']}", "next_step": a["next_step"]})
             elif not a["next_step"] and a["status"] in ("screening", "interviewing", "offer"):
                 todos.append({"kind": "nonext", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "age_found": age_found(a), "url": a["url"], "note": "no next step recorded"})
 
@@ -291,7 +301,24 @@ def render(data):
     blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     if "__DATA__" not in tpl:
         sys.exit("template has no __DATA__ marker")
-    return tpl.replace("__DATA__", blob)
+    return tpl.replace("<!--APP_MANIFEST-->\n", "").replace("<!--APP_SCRIPT-->\n", "").replace("__DATA__", blob)
+
+
+def render_app(skills_repo):
+    """The Mac app page: the same template with no data and the desktop runner inlined. Holds no applicant data."""
+    if not re.fullmatch(r"https://[\w.-]+/[\w.-]+/[\w.-]+?(\.git)?", skills_repo):
+        sys.exit(f"--skills-repo must be an https git URL, got {skills_repo!r}")
+    tpl = (HERE.parent / "assets" / "dashboard.html").read_text()
+    js = (HERE.parent / "assets" / "app.js").read_text().replace("__SKILLS_REPO__", skills_repo)
+    if "</script" in js.lower():
+        sys.exit("app.js must not contain a closing script tag")
+    for marker in ("__DATA__", "<!--APP_MANIFEST-->", "<!--APP_SCRIPT-->", "<title>Job search dashboard</title>"):
+        if marker not in tpl:
+            sys.exit(f"template has no {marker} marker")
+    manifest = '<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>'
+    return (tpl.replace("<title>Job search dashboard</title>", "<title>Job search app</title>")
+            .replace("<!--APP_MANIFEST-->", manifest).replace("<!--APP_SCRIPT-->", "<script>\n" + js + "</script>")
+            .replace("__DATA__", "null"))
 
 
 def main():
@@ -302,7 +329,16 @@ def main():
     b.add_argument("--out", required=True)
     b.add_argument("--today")
     b.add_argument("--json")
+    m = sub.add_parser("app")
+    m.add_argument("--out", required=True)
+    m.add_argument("--skills-repo", required=True, dest="skills_repo")
     a = ap.parse_args()
+    if a.cmd == "app":
+        out = Path(a.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(render_app(a.skills_repo))
+        print(f"app page: wrote {out} (no applicant data)")
+        return
     today = date.fromisoformat(a.today) if a.today else date.today()
     data = build(a.vault, today)
     out = Path(a.out)

@@ -8,6 +8,9 @@
   rank_postings.py reinstate --vault V --keys a,b
       After the applicant agrees to reconsider Excluded postings: replaces each excl:<rule> reason with
       override:<rule>, sets the note to shortlisted and moves it to postings/shortlist/. Score unchanged.
+  rank_postings.py pass --vault V --keys a,b
+      The applicant passes on undecided postings: sets the ledger decision to passed and the note status
+      to passed. The note stays where it is. Refuses a key that already has a decision.
   rank_postings.py apply --vault V --input judgments.jsonl [--dry-run]
       Combines the agent's judgments with the deterministic gates and adjustments, then writes the
       note frontmatter (moves it to postings/shortlist/ at shortlist_min) and the ledger line.
@@ -422,6 +425,26 @@ def cmd_reinstate(a):
     print(f"reinstated {len(keys)}")
 
 
+def cmd_pass(a):
+    notes = find_notes(a.vault)
+    state = {d["key"]: d for _, _, d in ledger.read_ledger(Path(a.vault))}
+    keys = [k for k in a.keys.split(",") if k]
+    if not keys:
+        sys.exit("no keys given")
+    for k in keys:  # check everything before writing anything
+        if k not in state:
+            sys.exit(f"key {k} has no ledger line")
+        if state[k].get("decision"):
+            sys.exit(f"key {k} already has the decision {state[k]['decision']}")
+    for k in keys:
+        if k in notes:
+            path = notes[k]
+            text, m, fm = read_note(path)
+            path.write_text("---\n" + set_fm(m.group(1), {"status": "passed"}) + "\n---\n" + text[m.end():])
+        ledger.update_line(a.vault, k, {"decision": "passed"})
+    print(f"passed {len(keys)}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -436,8 +459,11 @@ def main():
     r = sub.add_parser("reinstate")
     r.add_argument("--vault", required=True)
     r.add_argument("--keys", required=True)
+    s = sub.add_parser("pass")
+    s.add_argument("--vault", required=True)
+    s.add_argument("--keys", required=True)
     a = ap.parse_args()
-    {"queue": cmd_queue, "apply": cmd_apply, "reinstate": cmd_reinstate}[a.cmd](a)
+    {"queue": cmd_queue, "apply": cmd_apply, "reinstate": cmd_reinstate, "pass": cmd_pass}[a.cmd](a)
 
 
 if __name__ == "__main__":

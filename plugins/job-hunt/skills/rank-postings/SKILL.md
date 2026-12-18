@@ -34,6 +34,7 @@ Scores postings that `ingest-postings` wrote. Judgment (the four dimensions) com
 4. `python3 scripts/rank_postings.py apply --vault <vault> --input <work>/judgments.jsonl --dry-run`, read the counts, then the same without `--dry-run`. Exit 2 means some lines were rejected; fix them and apply again. Valid lines are already written.
 5. The script writes, per posting: `score`, `reasons`, `stretch`, `technologies`, `certifications`, `criteria_v` and `status` in the note, and the same score, reasons and `criteria_v` on the ledger line through `ledger.py`. Also `summary`. A score at or above `shortlist_min` (default 60) moves the note from `postings/inbox/` to `postings/shortlist/` with `status: shortlisted`, unless the posting is Excluded: a note with any `excl:` reason stays in the inbox with its score and shows on the dashboard Excluded tab. Gated postings stay in the inbox with no score.
    - To bring an Excluded posting back after the applicant agrees, run `rank_postings.py reinstate --vault <vault> --keys a,b`. It turns `excl:<rule>` into `override:<rule>`, moves the note to the shortlist and keeps the score. A later `--stale` re-rank would exclude it again, so say so.
+   - When the applicant passes on an undecided posting, run `rank_postings.py pass --vault <vault> --keys a,b`. It sets the ledger decision and the note status to passed.
 6. Show the applicant the top of the shortlist, the gate counts, and anything stretch. Say which postings sit in the Strong band (75+). Rebuild the dashboard when `pipeline-dashboard` exists.
 
 ## Rules

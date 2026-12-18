@@ -40,9 +40,29 @@ Today against target, funnel, applied by week (Sunday to Saturday), leads to pic
 
 The Reconsider button on the Filtered tab (Passed and Ruled out rows) copies "Reconsider filtered posting <key> ...: move it to the shortlist." Handle it with `rank_postings.py reinstate --vault <vault> --keys <key>`, rebuild the dashboard and republish.
 
-To-dos for a ready packet have a Discard button. It copies "Discard the packet for applications/<YYYY-MM/folder>: I am not applying." Handle that request with `track-application discard`, rebuild the dashboard, and republish.
+Each to-do has a done button. In the Mac app it changes the vault; on the web page it copies a request, handled with `track-application` as named here, then a rebuild and republish:
+
+- Send: **Sent**, `update --status applied` today.
+- Finish packet, when the packet is a draft: **Mark ready**, `ready`, which runs the checks.
+- Prep interview: **Interview done**, `update --event "interview done"`, with an optional new next step and date. The to-do clears once the interview happened: prep files exist, or an `interview done` line is dated on or after the current status began.
+- Due: **Done**, `update --event "done: <next step>" --clear-next-step`, with an optional new next step and date.
+- Set next step: **Set next step**, `update --next-step <text> [--next-step-date D]`.
+
+Ready to-dos also have a Discard button.
 
 Each application row has two buttons, research a follow-up and prep for an interview. A published page cannot start Project work, so the buttons copy a ready-made request to paste into the Project chat. Why, and the one other route, is in `references/button-options.md`.
+
+## The Mac app
+
+The same page also ships as a desktop app, the artifact `Job search app`, which the applicant installs from the Claude desktop app. It is a separate, private artifact from the web dashboard and holds no data: `python3 scripts/pipeline_dashboard.py app --out <scratch>/index.html --skills-repo <https URL of this repo>` writes it from `assets/dashboard.html` and `assets/app.js`. Publish it, then declare `{"desktop": {}, "mcp": {"servers": [{"server": "Claude Code Remote", "tools": ["list_triggers", "fire_trigger"]}]}}`. Republish it whenever either asset changes.
+
+At runtime, on the applicant's Mac, the app:
+
+- keeps its own clone of this repo's main branch in `~/.job-hunt-app/job-search-skills` and pulls it on each open, so it runs the latest merged scripts without a plugin update;
+- reads and writes the applicant's own vault folder (default `~/Workspaces/job-search-data`, changeable in Settings). The vault must not be under `~/Documents`, `~/Desktop` or `~/Downloads`: macOS lets programs the app starts read files there but blocks git. Every command runs from the home folder: git through `--git-dir` and `--work-tree` with automatic gc off, scripts with absolute paths. It fetches and fast-forwards on each open and runs `build --json` to draw the page live;
+- acts on the to-do done buttons (see Buttons), Pass (`rank_postings.py pass`), Reconsider (`reconsider.py reopen` for Passed rows, `rank_postings.py reinstate` for Ruled out), Discard (`track_application.py discard`) and Set status (`track_application.py update --status`, after a confirm). Each action refuses to start if the files it may touch have uncommitted changes, pulls first, runs the script, commits only those paths, and pushes. If the push loses a race, it takes back only its own commit, fast-forwards and runs the script once more, because a merge would start a git inside `~/Documents`. A second loss leaves the commit local and says so. It never overwrites;
+- leaves Pick, Research follow-up and Prep interview as copy-a-request buttons, since they need Claude;
+- has Refresh web dashboard, which fires the on-demand scheduled task named `Rebuild web dashboard` to republish the web page from the cloud. Without that task or the connector, it offers to copy a request instead.
 
 ## Checks
 

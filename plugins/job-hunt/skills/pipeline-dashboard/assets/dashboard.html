@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Job search dashboard</title>
+<!--APP_MANIFEST-->
 <meta name="claude:search" content="A personal job search dashboard. It shows today's applications against a daily target, a pipeline funnel, the list of applications with status and dates, to-dos, the skills and certifications postings ask for, and the health of each search run. It has buttons that copy a request to paste into a chat. Also called a pipeline tracker or application tracker.">
 <style>
 :root{color-scheme:light;--bg:#fff;--fg:#1c1b19;--mut:#6b6a66;--line:#e4e2dc;--card:#f7f6f2;--acc:#1f6f5c;--warn:#a14a00;--bad:#9b2c2c}
@@ -31,11 +32,15 @@ button:hover{border-color:var(--acc)}
 .cnt{margin-left:6px;font-size:12px;color:var(--mut);font-weight:400}
 .panel[hidden]{display:none}
 a{color:var(--acc)}.head{display:flex;justify-content:space-between;align-items:center;gap:8px}#theme{white-space:nowrap}
+.headr{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}#appmsg{margin:8px 0}#appmsg .card{white-space:pre-wrap}#appmsg .card.ok{border-color:var(--acc)}#appmsg .card.warn{border-color:var(--warn)}#appmsg .card.bad{border-color:var(--bad)}
+#appmsg button,#settings button{margin:6px 6px 0 0}#settings label{display:block;margin:6px 0}#settings input{width:100%;cursor:text}button:disabled{opacity:.5;cursor:default}
 </style>
 </head>
 <body>
-<div class="head"><h1>Job search dashboard</h1><button id="theme" type="button" aria-label="Switch between light and dark"></button></div>
+<div class="head"><h1>Job search dashboard</h1><div class="headr"><span class="headr" id="appbar"></span><button id="theme" type="button" aria-label="Switch between light and dark"></button></div></div>
 <div class="mut" id="built"></div>
+<div id="appmsg" hidden></div>
+<div id="settings" class="card" hidden></div>
 
 <nav class="tabs" role="tablist" id="tabs"><button role="tab" id="tab-today" data-tab="today" aria-controls="panel-today">Today<span class="cnt" id="cnt-today"></span></button><button role="tab" id="tab-applications" data-tab="applications" aria-controls="panel-applications">Applications<span class="cnt" id="cnt-applications"></span></button><button role="tab" id="tab-leads" data-tab="leads" aria-controls="panel-leads">Leads<span class="cnt" id="cnt-leads"></span></button><button role="tab" id="tab-insights" data-tab="insights" aria-controls="panel-insights">Insights<span class="cnt" id="cnt-insights"></span></button><button role="tab" id="tab-filtered" data-tab="filtered" aria-controls="panel-filtered">Filtered<span class="cnt" id="cnt-filtered"></span></button></nav>
 <section class="panel" role="tabpanel" id="panel-today" aria-labelledby="tab-today" hidden>
@@ -68,7 +73,7 @@ a{color:var(--acc)}.head{display:flex;justify-content:space-between;align-items:
 <h2>Applications</h2>
 <div class="tools"><select id="fstatus"></select><input id="fq" placeholder="Filter by company or role" size="28"></div>
 <div class="tbl"><table id="apps"><thead><tr><th>Company</th><th>Role</th><th>Status</th><th>Applied</th><th>Updated</th><th>Next step</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
-<div class="mut">The buttons copy a request. Paste it into the Project chat to start the work.</div>
+<div class="mut" id="appsnote">The buttons copy a request. Paste it into the Project chat to start the work.</div>
 
 </section>
 <section class="panel" role="tabpanel" id="panel-insights" aria-labelledby="tab-insights" hidden>
@@ -90,7 +95,8 @@ a{color:var(--acc)}.head{display:flex;justify-content:space-between;align-items:
 function setTheme(t){document.documentElement.setAttribute('data-jh-theme',t);document.getElementById('theme').textContent=t==='dark'?'☀️ Light':'🌙 Dark';}
 (function(){let t='light';try{t=localStorage.getItem('jh-theme')==='dark'?'dark':'light';}catch(e){}setTheme(t);})();
 document.getElementById('theme').addEventListener('click',()=>{const t=document.documentElement.getAttribute('data-jh-theme')==='dark'?'light':'dark';setTheme(t);try{localStorage.setItem('jh-theme',t);}catch(e){}});
-const D = JSON.parse(document.getElementById('data').textContent);
+const RAW = JSON.parse(document.getElementById('data').textContent);
+let APP = null; // the desktop app's runner, set only in the installed Mac app
 const $ = id => document.getElementById(id);
 function el(tag, attrs, ...kids){const e=document.createElement(tag);for(const k in (attrs||{})){if(k==='class')e.className=attrs[k];else if(k==='on')for(const ev in attrs.on)e.addEventListener(ev,attrs.on[ev]);else e.setAttribute(k,attrs[k]);}
   for(const c of kids){if(c==null)continue;e.append(c.nodeType?c:document.createTextNode(String(c)));}return e;}
@@ -100,6 +106,8 @@ async function copy(text){
   catch(e){const ta=el('textarea',{style:'position:fixed;opacity:0'});ta.value=text;document.body.append(ta);ta.select();
     let ok=false;try{ok=document.execCommand('copy');}catch(_){}ta.remove();toast(ok?'Copied. Paste it into the Project chat.':'Copy failed. Request: '+text);}
 }
+// A button that acts in the Mac app and copies a request on the web page.
+function actBtn(label,fallback,spec){return el('button',{'data-act':'1',on:{click:()=>APP&&spec?APP.act(spec):copy(fallback)}},label);}
 const ICON={excl:'⛔',override:'↩️',align:'🎯',pay:'💰',company:'🏭',exp:'🧳',loc:'📍',culture:'🗣',track:'🚧',gate:'🚫'};
 function reasonText(code){
   const parts=code.split(':'), pre=parts[0], rest=parts.slice(1).join(':').replace(/_/g,' ');
@@ -111,6 +119,7 @@ function reasonText(code){
 function reasonSpans(codes){const out=[];codes.forEach((c,i)=>{if(i)out.push(' · ');out.push(el('span',{title:c},reasonText(c)));});return out;}
 function card(label,val,sub,cls){return el('div',{class:'card'},el('div',{class:'mut'},label),el('div',{class:'big '+(cls||'')},val),sub?el('div',{class:'mut'},sub):null);}
 
+function render(D){
 $('built').textContent = 'Built ' + D.built + ' from ' + D.counts.applications + ' applications and ' + D.counts.ledger + ' postings seen.';
 
 const t = D.today;
@@ -130,7 +139,7 @@ for (const x of LN) {
   lt.append(el('tr',null,el('td',null,el('b',null,x.score),null),el('td',null,x.company),el('td',null,link),el('td',{class:'age'},ageCell(x)),el('td',{class:'mut'},x.location),el('td',{class:'mut'},x.salary),
     el('td',{class:'why'},x.summary?el('div',null,x.summary):null,el('div',{class:'mut'},...(x.stretch?[el('span',{title:'stretch'},'🌈'),x.reasons.length?' · ':'']:[]),...reasonSpans(x.reasons))),
     el('td',null,el('button',{on:{click:()=>copy('Pick posting '+x.key+' ('+x.company+', '+x.title+'): create its application packet.')}},'Pick'),' ',
-      el('button',{on:{click:()=>copy('Pass on posting '+x.key+' ('+x.company+', '+x.title+').')}},'Pass'))));
+      actBtn('Pass','Pass on posting '+x.key+' ('+x.company+', '+x.title+').',{title:'Pass on '+x.company+', '+x.title,script:'rank-postings/scripts/rank_postings.py',args:['pass','--keys',x.key],paths:['postings'],message:'postings: pass on '+x.company+' '+x.title}))));
 }
 const EX = D.filtered, SC = D.counts.filtered_stages || {};
 $('exnote').textContent = EX.length ? EX.length + ' postings are not leads: ' + Object.entries(SC).map(([k,v])=>v+' '+k.toLowerCase()).join(', ') + '. Passed is your own decline. Gated was dropped by a rule before grading, so it has no score. Ruled out was graded, then failed a hard rule. Click a column header to sort. Reconsider copies a request to paste into the Project chat.' : 'Nothing filtered.';
@@ -149,7 +158,7 @@ function drawFiltered(){
     const link = /^https:\/\//.test(x.url) ? el('a',{href:x.url,target:'_blank',rel:'noopener'},x.title) : x.title;
     tb.append(el('tr',null,el('td',null,x.stage),el('td',null,x.score==null?'':el('b',null,x.score)),el('td',null,x.company),el('td',null,link),el('td',{class:'mut'},x.location),el('td',{class:'mut'},x.salary),
       el('td',{class:'why'},x.summary?el('div',null,x.summary):null,el('div',{class:'mut'},...reasonSpans(x.reasons))),
-      el('td',null,x.stage==='Gated'?null:el('button',{on:{click:()=>copy('Reconsider filtered posting '+x.key+' ('+x.company+', '+x.title+'): move it to the shortlist.')}},'Reconsider'))));
+      el('td',null,x.stage==='Gated'?null:actBtn('Reconsider','Reconsider filtered posting '+x.key+' ('+x.company+', '+x.title+'): move it to the shortlist.',{title:'Reconsider '+x.company+', '+x.title,script:x.stage==='Passed'?'reconsider/scripts/reconsider.py':'rank-postings/scripts/rank_postings.py',args:[x.stage==='Passed'?'reopen':'reinstate','--keys',x.key],paths:['postings'],message:'postings: reconsider '+x.company+' '+x.title}))));
   }
   for (const th of document.querySelectorAll('#excl th[data-k]')) th.setAttribute('aria-sort', th.dataset.k===xsort.k ? (xsort.dir>0?'ascending':'descending') : 'none');
 }
@@ -157,13 +166,42 @@ for (const th of document.querySelectorAll('#excl th[data-k]')) th.addEventListe
 $('xq').addEventListener('input', drawFiltered); xs.addEventListener('change', drawFiltered); drawFiltered();
 function discardBtn(x){
   if (x.kind!=='send' && x.kind!=='packet') return null;
-  return el('button',{on:{click:()=>copy('Discard the packet for applications/'+x.folder+': I am not applying.')}},'Discard');
+  return actBtn('Discard','Discard the packet for applications/'+x.folder+': I am not applying.',{title:'Discard the '+x.company+' packet',script:'track-application/scripts/track_application.py',args:['discard','--app',x.folder],paths:['postings','applications/'+x.folder],message:'applications: discard '+x.folder});
+}
+// The done action for each kind of to-do. In the Mac app it changes the vault; on the web page it copies a request.
+function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function upd(x,title,args,message){return {title:x.company+' '+title,script:'track-application/scripts/track_application.py',args:['update','--app',x.folder,'--date',todayStr(),...args],paths:['postings','applications/'+x.folder],message:'applications: '+x.folder+' '+message};}
+function todoBtn(x){
+  const at='applications/'+x.folder, b=(label,fallback,spec)=>el('span',null,actBtn(label,fallback,spec),' ');
+  if (x.kind==='send') return b('Sent','Mark the application in '+at+' as applied today: I submitted it.',upd(x,'sent',['--status','applied'],'applied'));
+  if (x.kind==='packet' && /^draft/.test(x.note)) return b('Mark ready','Run the ready checks for the packet in '+at+'.',{title:x.company+' ready checks',script:'track-application/scripts/track_application.py',args:['ready','--app',x.folder,'--date',todayStr()],paths:['postings','applications/'+x.folder],message:'applications: '+x.folder+' ready'});
+  if (x.kind==='prep') return stepBtn(x,'Interview done','Record that the interview for '+at+' has happened.','interview');
+  if (x.kind==='due') return stepBtn(x,'Done','Mark the next step for '+at+' done.',true);
+  if (x.kind==='nonext') return stepBtn(x,'Set next step','Set the next step for '+at+'.',false);
+  return null;
+}
+// Done on a due next step, or Set next step: asks for the new next step in the banner, then runs one update.
+// done: true marks the due next step done; 'interview' records that the interview happened; false only sets a next step.
+function stepBtn(x,label,fallback,done){
+  return el('span',null,el('button',{'data-act':'1',on:{click:()=>{
+    if(!APP) return copy(fallback);
+    const t=el('input',{placeholder:'Next step, for example follow up with the recruiter','aria-label':'Next step',size:'40'}), dt=el('input',{type:'date','aria-label':'Next step date'});
+    const go=()=>{const args=[];
+      if(done==='interview') args.push('--event','interview done');
+      else if(done) args.push('--event','done: '+(x.next_step||'next step'),'--clear-next-step');
+      if(t.value.trim()){args.push('--next-step',t.value.trim());if(dt.value)args.push('--next-step-date',dt.value);}
+      else if(!done) return toast('Type the next step first.');
+      const what=done==='interview'?'interview done':done?'next step done':'next step set';
+      APP.act(upd(x,what,args,what));};
+    banner((done==='interview'?'Record that the interview with ':done?'Mark "'+(x.next_step||'next step')+'" done for ':'Set the next step for ')+x.company+(done==='interview'?' happened':'')+'. '+(done?'Add the new next step if there is one.':''),'',
+      el('div',null,t,' ',dt),el('button',{on:{click:go}},done?'Save':'Set'),el('button',{on:{click:()=>{$('appmsg').hidden=true;}}},'Cancel'));
+    t.focus();}}},label),' ');
 }
 function ageCell(x){if(x.posting_age==null)return '';const t=x.posting_age+(x.posting_age===1?' day':' days');return x.age_found?el('span',{title:'Posting date unknown: days since found'},t+'*'):t;}
 const kinds = {send:'Send', packet:'Finish packet', prep:'Prep interview', due:'Due', nonext:'Set next step'};
 if (!D.todos.length) $('todos').append(el('div',{class:'mut'},'Nothing open.'));
 else { const tb=el('tbody'); for (const x of D.todos) tb.append(el('tr',null,el('td',null,el('span',{class:'pill'},kinds[x.kind]||x.kind)),el('td',{class:'post'},x.company,el('br'),/^https:\/\//.test(x.url||'')?el('a',{href:x.url,target:'_blank',rel:'noopener'},x.role):x.role),
-    el('td',{class:'age'},ageCell(x)),el('td',{class:'mut'},x.note),el('td',null,discardBtn(x))));
+    el('td',{class:'age'},ageCell(x)),el('td',{class:'mut'},x.note),el('td',null,todoBtn(x),discardBtn(x))));
   $('todos').append(el('div',{class:'tbl'},el('table',null,el('thead',null,el('tr',null,el('th',null,'Task'),el('th',null,'Posting'),el('th',{class:'age'},'Posting age'),el('th',null,'Note'),el('th',null,''))),tb))); }
 
 const st = $('fstatus'); st.append(el('option',{value:''},'All statuses'));
@@ -176,7 +214,7 @@ function drawApps(){
     const research='Research a follow-up for the application in applications/'+a.folder+'.';
     const prep='Prep me for an interview for the application in applications/'+a.folder+': run company-prep.';
     tb.append(el('tr',null,el('td',null,a.company),el('td',null,a.role),el('td',null,el('span',{class:'pill'},a.status)),el('td',null,a.applied),el('td',null,a.status_date),el('td',{class:'mut'},nxt),
-      el('td',null,el('button',{on:{click:()=>copy(research)}},'Research follow-up'),' ',el('button',{on:{click:()=>copy(prep)}},'Prep interview'))));
+      el('td',null,APP?statusPicker(a):null,el('button',{on:{click:()=>copy(research)}},'Research follow-up'),' ',el('button',{on:{click:()=>copy(prep)}},'Prep interview'))));
   }
 }
 $('fq').addEventListener('input',drawApps); st.addEventListener('change',drawApps); drawApps();
@@ -227,6 +265,9 @@ document.getElementById('tabs').addEventListener('keydown',e=>{const t=[...docum
   if(e.key==='ArrowRight'||e.key==='ArrowLeft'){const n=t[(i+(e.key==='ArrowRight'?1:t.length-1))%t.length];showTab(n.dataset.tab);n.focus();}});
 window.addEventListener('hashchange',()=>showTab(location.hash.replace('#view-','')));
 showTab(location.hash.replace('#view-','')||'today');window.scrollTo(0,0);
+}
+if (RAW) render(RAW);
 </script>
+<!--APP_SCRIPT-->
 </body>
 </html>
