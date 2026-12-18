@@ -37,6 +37,37 @@ function statusPicker(a){
   return el('span',null,s,' ');
 }
 
+// The packet's wrap-up block under a to-do row: folder, files that open in their apps, links and the salary line.
+// Only in the Mac app: it reads the vault on this computer, and the web page never shows the salary line.
+function detailsBtn(x){
+  const b=el('button',{type:'button','aria-expanded':'false'},'Details ▸');
+  b.addEventListener('click',async()=>{
+    const tr=b.closest('tr'), open=tr.nextElementSibling&&tr.nextElementSibling.classList.contains('det');
+    if(open){tr.nextElementSibling.remove();b.textContent='Details ▸';b.setAttribute('aria-expanded','false');return;}
+    b.textContent='Details ▾';b.setAttribute('aria-expanded','true');
+    const td=el('td',{colspan:String(tr.children.length)},'Loading the wrap-up…');tr.after(el('tr',{class:'det'},td));
+    try{td.replaceChildren(wrapView(await APP.wrapup(x.folder)));}
+    catch(e){td.textContent='Could not read the wrap-up: '+(e.message||e);}
+  });
+  return b;
+}
+function wrapView(w){
+  const open=(path,label)=>el('button',{type:'button',on:{click:()=>APP.openPath(path)}},label);
+  const cp=t=>el('button',{type:'button',on:{click:()=>navigator.clipboard.writeText(String(t)).then(()=>toast('Copied.'),()=>toast('Copy failed.'))}},'Copy');
+  const link=u=>/^https:\/\//.test(u||'')?el('a',{href:u,target:'_blank',rel:'noopener'},u):(u||'none');
+  const files=f=>!f.md?'none':[f.pdf?open(f.pdf,'Open PDF'):el('span',{class:'mut'},'PDF missing '),open(f.md,'Open markdown')];
+  const row=(k,...v)=>[el('dt',null,k),el('dd',null,...v.flat())];
+  return el('dl',null,
+    ...row('Folder',el('span',null,w.folder+' '),open(w.folder,'Show in Finder')),
+    ...row('Resume',files(w.resume)),
+    ...row('Cover letter',files(w.cover_letter)),
+    ...row('Posting',link(w.posting)),
+    ...row('LinkedIn',link(w.linkedin),' ',cp(w.linkedin)),
+    ...row('Salary line',el('span',null,'"'+w.salary_line+'" '),cp(w.salary_line)),
+    ...(w.salary_note?row('',el('span',{class:'mut'},w.salary_note)):[]),
+    ...row('Bare number',el('span',null,w.number+' '),cp(w.number)));
+}
+
 function makeApp(desktop){
   let home=null, busy=false, rendered=false;
   // Programs the app starts can read and write files inside ~/Documents but cannot use a folder there as
@@ -128,7 +159,17 @@ function makeApp(desktop){
     }catch(e){banner('Could not start the web rebuild: '+(e.message||e.code||e),'bad',el('button',{on:{click:()=>copy(fallback)}},'Copy a request instead'));}
   }
 
-  return {load, act, refreshWeb};
+  async function wrapup(folder){
+    const p=await paths();
+    const r=await sh(`${sq(p.py)} ${sq(script(p,'track-application/scripts/track_application.py'))} wrapup --vault ${sq(p.vault)} --app ${sq(folder)} --json`,home);
+    if(r.code!==0) throw new Error((r.stderr||r.stdout).trim());
+    return JSON.parse(r.stdout);
+  }
+  async function openPath(path){
+    try{await desktop.shell.openPath(path);}catch(e){toast('Could not open it: '+(e.message||e));}
+  }
+
+  return {load, act, refreshWeb, wrapup, openPath};
 }
 
 function findTask(res){

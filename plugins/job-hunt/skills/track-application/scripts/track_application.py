@@ -8,7 +8,7 @@
   track_application.py list   --vault V [--status S] [--open] [--due DATE]
   track_application.py check  --vault V
   track_application.py ready  --vault V --app YYYY-MM/FOLDER [--date D] [--dry-run]
-  track_application.py wrapup --vault V --app YYYY-MM/FOLDER [--library DIR] [--folder-root PATH]
+  track_application.py wrapup --vault V --app YYYY-MM/FOLDER [--library DIR] [--folder-root PATH] [--json]
 
 create: turns a posting note in postings/inbox/ or postings/shortlist/ into applications/YYYY-MM/<company>-<role>/
   (posting.md, application.md with status draft), sets the ledger decision to picked, and moves the note.
@@ -416,6 +416,16 @@ def wrapup(a):
             note = f"Posted figure ${hi:,.0f}. No range math."
     number = int(number)
     url = fm_get(post_fm, "url")
+    if a.json:  # for the Mac app's to-do details: absolute paths, nothing copied
+        files = {}
+        for base in ("resume", "cover-letter"):
+            md, pdf = d / f"{base}.md", packet_pdf(d, base)
+            files[base] = {"md": str(md.resolve()) if md.is_file() else None, "pdf": str(pdf.resolve()) if md.is_file() and pdf.is_file() else None}
+        print(json.dumps({"folder": str(d.resolve()), "resume": files["resume"], "cover_letter": files["cover-letter"],
+                          "posting": url or None, "linkedin": li.group(1),
+                          "salary_line": f"${number:,} base, flexible on total compensation and benefits.",
+                          "salary_note": note, "number": number}, ensure_ascii=False))
+        return
     out, attach = [], []
     lib = Path(a.library) if a.library else None
     root = a.folder_root.rstrip("/") if a.folder_root else str(v.resolve())
@@ -471,6 +481,7 @@ def main():
     r.add_argument("--date")
     w.add_argument("--folder-root", dest="folder_root",
                    help="the vault's path on the applicant's computer, for the Folder line; default: this vault's path")
+    w.add_argument("--json", action="store_true", help="print the block as JSON with absolute paths (the Mac app's to-do details)")
     w.add_argument("--library", help="copy PDFs and MDs here and link to them, e.g. /mnt/project-files/pdfs/<folder>")
     x.add_argument("--app", required=True)
     x.add_argument("--date")
