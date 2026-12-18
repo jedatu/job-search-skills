@@ -24,6 +24,7 @@ import ledger  # noqa: E402
 from mail_check import split_note, fm_get  # noqa: E402
 sys.path.insert(0, str(HERE.parents[1] / "rank-postings" / "scripts"))
 import skill_levels  # noqa: E402
+import rank_postings  # noqa: E402
 
 TARGET_MIN, TARGET_MAX = 3, 5
 ORDER = ["draft", "ready", "applied", "screening", "interviewing", "offer", "rejected", "withdrawn"]
@@ -205,6 +206,19 @@ def run_health(vault):
     return {"last_run": {"run_id": last_id, "ts": last[0].get("ts", "")}, "portals": out, "problems": problems, "queries": len(last)}
 
 
+def money(n):
+    return f"${n / 1000:g}k" if n % 1000 == 0 else f"${n:,}"
+
+
+def reason_labels(vault):
+    """Values the Why chips name, from the same config rank-postings scores with. Never the floor or walk-away."""
+    cfg = rank_postings.config(vault)
+    sal = rank_postings.load_yaml(Path(vault) / "profile" / "criteria.yaml")["salary"]
+    places = [p for p in cfg["location"].get("preferred_places") or [] if len(p) > 2] or list(cfg["location"].get("preferred_places") or [])
+    return {"target": money(sal["target_ask"]), "threshold": money(sal["threshold"]),
+            "places": "/".join(places) or "preferred place", "cap": cfg["skills"]["core_some_cap"]}
+
+
 def build(vault, today):
     vault = Path(vault)
     if not (vault / "profile").is_dir():
@@ -270,7 +284,7 @@ def build(vault, today):
         for code in r.get("reasons") or []:
             m = re.match(r"(skills:missing|skills:core_some|excl:core|override:core):", code)
             fam[m.group(1) if m else code] += 1
-    reasons = [{"code": k, "n": v} for k, v in fam.most_common(12)]
+    reasons = [{"code": k, "n": v} for k, v in fam.most_common()]
     bands = []
     for label, lo, hi in BANDS:
         in_band = [r for r in rows if isinstance(r.get("score"), (int, float)) and lo <= r["score"] < hi]
@@ -322,7 +336,7 @@ def build(vault, today):
                                 "week_start": week_start.isoformat()},
         "funnel": funnel, "leads": leads, "filtered": filtered, "weeks": weekly(sent, today), "applications": apps_sorted, "todos": todos,
         "requirements": requirements(notes, profile_text(vault), skill_levels.load(vault)),
-        "run_health": run_health(vault), "reasons": reasons, "bands": bands,
+        "run_health": run_health(vault), "reasons": reasons, "bands": bands, "labels": reason_labels(vault),
         "counts": {"applications": len(apps), "ledger": len(rows), "posting_notes": len(notes), "leads": len(leads), "filtered": len(filtered), "filtered_stages": dict(stage_counts)},
     }
     return data
