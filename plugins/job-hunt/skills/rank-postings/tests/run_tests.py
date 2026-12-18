@@ -132,6 +132,15 @@ class T(unittest.TestCase):
         self.assertNotEqual(self.run_rank("pass", "--keys", j["key"]).returncode, 0)  # already decided
         self.assertNotEqual(self.run_rank("pass", "--keys", "nosuchkey").returncode, 0)
 
+    def test_pass_closed(self):
+        self.ingest([P(1)])
+        j = next(iter(self.queue().values()))
+        self.apply([{"key": j["key"], "dims": DIMS(90), "reasons": ["align:track"]}])
+        r = self.run_rank("pass", "--keys", j["key"], "--closed")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        line = self.ledger(j["key"])
+        self.assertEqual((line["decision"], line["outcome"]), ("passed", "closed"))
+
     def test_preferred_relocation_costs_less(self):
         self.set_overrides("{location: {relocation_preferred: -5, preferred_places: [OR, Orlando]}}")
         self.ingest([P(1, location="Portland, OR - Hybrid"), P(2, location="Orlando, FL - Hybrid"), P(3, location="Austin, TX - Hybrid"),

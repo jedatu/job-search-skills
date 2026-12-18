@@ -8,9 +8,10 @@
   rank_postings.py reinstate --vault V --keys a,b
       After the applicant agrees to reconsider Excluded postings: replaces each excl:<rule> reason with
       override:<rule>, sets the note to shortlisted and moves it to postings/shortlist/. Score unchanged.
-  rank_postings.py pass --vault V --keys a,b
+  rank_postings.py pass --vault V --keys a,b [--closed]
       The applicant passes on undecided postings: sets the ledger decision to passed and the note status
-      to passed. The note stays where it is. Refuses a key that already has a decision.
+      to passed. The note stays where it is. Refuses a key that already has a decision. --closed is for a
+      posting that is no longer available: it also sets the ledger outcome to closed.
   rank_postings.py apply --vault V --input judgments.jsonl [--dry-run]
       Combines the agent's judgments with the deterministic gates and adjustments, then writes the
       note frontmatter (moves it to postings/shortlist/ at shortlist_min) and the ledger line.
@@ -560,8 +561,8 @@ def cmd_pass(a):
             path = notes[k]
             text, m, fm = read_note(path)
             path.write_text("---\n" + set_fm(m.group(1), {"status": "passed"}) + "\n---\n" + text[m.end():])
-        ledger.update_line(a.vault, k, {"decision": "passed"})
-    print(f"passed {len(keys)}")
+        ledger.update_line(a.vault, k, {"decision": "passed", "outcome": "closed"} if a.closed else {"decision": "passed"})
+    print(f"{'closed' if a.closed else 'passed'} {len(keys)}")
 
 
 def main():
@@ -585,6 +586,7 @@ def main():
     s = sub.add_parser("pass")
     s.add_argument("--vault", required=True)
     s.add_argument("--keys", required=True)
+    s.add_argument("--closed", action="store_true", help="the posting is no longer available: also set ledger outcome closed")
     a = ap.parse_args()
     {"queue": cmd_queue, "apply": cmd_apply, "retag": cmd_retag, "reinstate": cmd_reinstate, "pass": cmd_pass}[a.cmd](a)
 
