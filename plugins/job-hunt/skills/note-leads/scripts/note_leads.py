@@ -16,8 +16,13 @@ against the vault ledger and clears links once their postings are ingested. macO
       Moves handled links to PROCESSED: removes each NEW entry named in --frag (fragment=key), adds one row
       per key built from the vault (company link and title, rank, found, status, salary, summary), then sorts
       the whole PROCESSED table by found date, newest first, higher rank first within a day. A key that already
-      has a row (same link) is not added twice. --expired marks keys whose page was closed. Backs up first. Saves the note body to the backup folder first, and refuses to
-      write if the note changed since it was read. The note is read and written; PROCESSED is never touched.
+      has a row (same link) is not added twice. --expired marks keys whose page was closed. Saves the note body
+      to the backup folder first, and refuses to write if the note changed since it was read.
+  note_leads.py refresh --vault V [--dry-run] [--note NAME | --html FILE --out FILE] [--backup-dir D]
+      Brings the Status cell of each PROCESSED row in step with the vault: the application note's status and
+      applied date, else the ledger decision. Only the Status cell changes; rank, summary and order stay.
+      An Applied cell is never downgraded, and a row the vault says nothing about is left alone. Writes only
+      when a cell changed, after the same backup and changed-note check as process. --dry-run prints changes.
   note_leads.py reconcile --vault V [--note NAME | --html FILE]
       Read only. Lists rows of the old PROCESSED table whose link is not in the ledger.
 """
@@ -214,6 +219,89 @@ def status_text(led, applied):
     return "Not applied"
 
 
+LATER = ("screening", "interviewing", "offer", "rejected", "withdrawn")
+
+
+def applications(vault):
+    """key -> (status, applied) and normalized url -> (status, applied), from applications/**/posting.md."""
+    by_key, by_url = {}, {}
+    for f in (Path(vault) / "applications").glob("**/posting.md"):
+        d = fm(f.read_text())
+        a = fm((f.parent / "application.md").read_text()) if (f.parent / "application.md").is_file() else {}
+        v = ((a.get("status") or "").strip().lower(), (a.get("applied") or "").strip())
+        if d.get("key"):
+            by_key[d["key"]] = v
+        if d.get("url"):
+            by_url[ledger.normalize_url(d["url"])] = v
+    return by_key, by_url
+
+
+def app_status(app, led):
+    """Status cell text from an application (status, applied) and a ledger line; None when the vault says nothing."""
+    if app:
+        st, applied = app
+        if st in LATER:
+            return f"{st.capitalize()}, applied {applied}" if applied else st.capitalize()
+        if applied or st == "applied":
+            return f"Applied {applied}".strip()
+        if st in ("draft", "ready"):
+            return "Picked, not applied"
+    if led:
+        if led.get("decision") == "passed":
+            return "Passed"
+        if led.get("decision") == "picked":
+            return "Picked, not applied"
+    return None
+
+
+def status_html(text):
+    e = html.escape(text)
+    return f"<b>{e}</b>" if re.search(r"(^|, )[Aa]pplied", text) else e
+
+
+def cmd_refresh(a):
+    by_url = ledger_by_url(a.vault)
+    app_key, app_url = applications(a.vault)
+    body = read_note(a)
+    pre, post = split(body)
+    rows = list(re.finditer(r"<tr>.*?</tr>", post, re.S))
+    if not rows:
+        sys.exit("PROCESSED has no table; stop and look at the note")
+    out, last, changed = [], 0, 0
+    for r in rows[1:]:
+        row = r.group()
+        us = re.findall(r'href="([^"]+)"', row)
+        cells = list(re.finditer(r"(<td[^>]*>)(.*?)(</td>)", row, re.S))
+        if not us or len(cells) < 4:
+            continue
+        url = ledger.normalize_url(html.unescape(us[0]))
+        led = by_url.get(url)
+        app = app_url.get(url) or (app_key.get(led.get("key")) if led else None)
+        new = app_status(app, led)
+        c = cells[3]
+        old = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", c.group(2))).split())
+        if new is None or new == old or (old.startswith("Applied") and not app):
+            continue
+        cell = f"{c.group(1)}<div>{status_html(new)}</div>\n{c.group(3)}"
+        row = row[:c.start()] + cell + row[c.end():]
+        changed += 1
+        print(json.dumps({"url": html.unescape(us[0]), "from": old, "to": new}))
+        out.append(post[last:r.start()] + row)
+        last = r.end()
+    post = "".join(out) + post[last:]
+    if a.dry_run or not changed:
+        print(f"rows {len(rows) - 1}, status changes {changed}" + (" (dry run, nothing written)" if a.dry_run and changed else ""))
+        return
+    backups = Path(a.backup_dir).expanduser()
+    backups.mkdir(parents=True, exist_ok=True)
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    (backups / f"{stamp}-before.html").write_text(body)
+    if read_note(a) != body:
+        sys.exit("note changed since it was read; nothing written, run again")
+    write_note(a, pre + MARK + post)
+    print(f"rows {len(rows) - 1}, status changes {changed}; backup {backups / (stamp + '-before.html')}")
+
+
 def build_row(led, note, applied, expired):
     e = html.escape
     url = note.get("url") or led.get("url") or ""
@@ -315,7 +403,7 @@ def cmd_reconcile(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("check", "seen", "clear", "process", "reconcile"):
+    for name in ("check", "seen", "clear", "process", "refresh", "reconcile"):
         s = sub.add_parser(name)
         s.add_argument("--vault", required=True)
         if name != "seen":
@@ -330,13 +418,15 @@ def main():
             s.add_argument("--expired")
         if name == "clear":
             s.add_argument("--frag", required=True)
-        if name in ("clear", "process"):
+        if name == "refresh":
+            s.add_argument("--dry-run", action="store_true")
+        if name in ("clear", "process", "refresh"):
             s.add_argument("--out")
             s.add_argument("--backup-dir", default="~/.job-hunt/note-backups")
     a = ap.parse_args()
-    if a.cmd in ("clear", "process") and a.html and not a.out:
+    if a.cmd in ("clear", "process", "refresh") and a.html and not a.out and not getattr(a, "dry_run", False):
         sys.exit(f"--html needs --out for {a.cmd}")
-    {"check": cmd_check, "seen": cmd_seen, "clear": cmd_clear, "process": cmd_process, "reconcile": cmd_reconcile}[a.cmd](a)
+    {"check": cmd_check, "seen": cmd_seen, "clear": cmd_clear, "process": cmd_process, "refresh": cmd_refresh, "reconcile": cmd_reconcile}[a.cmd](a)
 
 
 if __name__ == "__main__":
