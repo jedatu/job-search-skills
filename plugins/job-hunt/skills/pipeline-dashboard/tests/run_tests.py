@@ -154,6 +154,19 @@ class T(unittest.TestCase):
         self.assertEqual(d["counts"]["filtered_stages"], {"Ruled out": 1, "Passed": 1, "Gated": 1})
         self.assertEqual([(x["key"], x["summary"]) for x in d["leads"]], [("k1", "Remote US. FIT: b.")])
 
+    def test_reason_labels_name_pay_but_never_floor(self):
+        r, out, js = self.build()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        d = json.loads(js.read_text())
+        crit = (self.vault / "profile" / "criteria.yaml").read_text()
+        self.assertEqual(d["labels"]["cap"], 59)
+        self.assertTrue(d["labels"]["target"].startswith("$") and d["labels"]["threshold"].startswith("$"))
+        self.assertNotIn("walk", json.dumps(d["labels"]))
+        m = re.search(r"walk_away:\s*(\d+)", crit)
+        if m:
+            w = int(m.group(1))
+            self.assertNotIn(f"${w / 1000:g}k", json.dumps(d["labels"]))
+
     def test_weeks_run_sunday_to_saturday(self):
         for name, day in (("acme-robotics-staff-engineer", "2026-12-06"), ("northwind-freight-staff-engineer", "2026-12-12"),
                           ("acme-robotics-engineering-manager", "2026-12-13")):
