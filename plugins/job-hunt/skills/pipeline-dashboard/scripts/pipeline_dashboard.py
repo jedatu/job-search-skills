@@ -14,6 +14,7 @@ import json
 import re
 import sys
 from collections import Counter
+from urllib.parse import urlsplit, parse_qs
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -219,6 +220,103 @@ def reason_labels(vault):
             "places": "/".join(places) or "preferred place", "cap": cfg["skills"]["core_some_cap"]}
 
 
+# Companies tab. An application counts as applied when it has an applied date or reached a status that
+# needs one; drafts, ready packets and packets withdrawn before sending do not count.
+APPLIED_STATUSES = ("screening", "interviewing", "offer", "rejected")
+# Hosts that relist other employers' postings: never a career site.
+AGGREGATORS = ("linkedin.com", "indeed.com", "jobgether.com", "glassdoor.com", "ziprecruiter.com", "builtin.com", "wellfound.com")
+# ATS hosts whose posting URL does not hold the employer's board: no career site can be derived.
+NO_BOARD = ("paylocity.com", "workforcenow.adp.com")
+# Path segments where a single posting starts: the career site is everything before it.
+POSTING_SEGMENTS = {"job", "jobs", "positions", "position", "roles", "role", "postings", "posting", "j", "jobdetail", "detail", "details", "apply", "offer", "opening", "openings"}
+POSTING_ID = re.compile(r"^(?=(?:\D*\d){3})[\w-]{6,}$|^[0-9a-f-]{20,}$", re.I)
+NAME_SUFFIX = re.compile(r"\b(inc|llc|ltd|corp|corporation|co|company|plc)\b\.?$", re.I)
+
+
+def career_site(url):
+    """The employer's job board, derived from a posting URL by fixed rules, or "" when it cannot be."""
+    try:
+        u = urlsplit((url or "").strip())
+    except ValueError:
+        return ""
+    host = (u.hostname or "").lower()
+    if u.scheme != "https" or not host:
+        return ""
+    if any(host == h or host.endswith("." + h) for h in AGGREGATORS + NO_BOARD):
+        return ""
+    segs = [s for s in u.path.split("/") if s]
+    if host.endswith("greenhouse.io"):
+        board = (parse_qs(u.query).get("for") or [""])[0] or (segs[0] if segs and segs[0] not in ("embed",) else "")
+        return f"https://job-boards.greenhouse.io/{board}" if board else ""
+    if host in ("jobs.ashbyhq.com", "jobs.lever.co", "apply.workable.com"):
+        return f"https://{host}/{segs[0]}" if segs else ""
+    keep = []
+    for s in segs:
+        if s.lower() in POSTING_SEGMENTS:
+            break
+        keep.append(s)
+    marker_last = len(keep) == len(segs) - 1
+    had_id = False
+    while keep and POSTING_ID.search(keep[-1]):  # a trailing posting id, as in /careers/<uuid>
+        keep.pop()
+        had_id = True
+    if marker_last and had_id:  # /<slug>/<id>/job/: the whole path is the posting
+        keep = []
+    return f"https://{host}" + ("/" + "/".join(keep) if keep else "")
+
+
+def name_key(name):
+    n = re.sub(r"[^\w\s]", " ", name or "").strip()
+    n = NAME_SUFFIX.sub("", n).strip()
+    return re.sub(r"\s+", " ", n).lower()
+
+
+def display_name(names):
+    """Shared leading words of the spellings, case from a capitalized spelling; else the most used spelling."""
+    words = [re.sub(r"[^\w\s&.-]", " ", NAME_SUFFIX.sub("", re.sub(r"[,.]+\s*$", "", n.strip())).strip()).split() for n in names]
+    common = []
+    for ws in zip(*words):
+        if len({w.lower() for w in ws}) != 1:
+            break
+        common.append(next((w for w in ws if w[:1].isupper()), ws[0]))
+    if common:
+        return " ".join(common)
+    return Counter(names).most_common(1)[0][0]
+
+
+def companies(apps):
+    """One row per company applied to: spellings folded by name, and by a shared career site."""
+    applied = [a for a in apps if d(a["applied"]) or a["status"] in APPLIED_STATUSES]
+    groups = []  # each: {"keys": set, "sites": set, "apps": []}
+    for a in applied:
+        k, site = name_key(a["company"]), career_site(a["url"])
+        hit = [g for g in groups if k in g["keys"] or (site and site in g["sites"])]
+        g = hit[0] if hit else {"keys": set(), "sites": set(), "apps": []}
+        if not hit:
+            groups.append(g)
+        for other in hit[1:]:
+            g["keys"] |= other["keys"]; g["sites"] |= other["sites"]; g["apps"] += other["apps"]
+            groups.remove(other)
+        g["keys"].add(k)
+        if site:
+            g["sites"].add(site)
+        g["apps"].append(a)
+    rows = []
+    for g in groups:
+        ga = sorted(g["apps"], key=lambda a: a["applied"] or a["status_date"] or "", reverse=True)
+        names = [a["company"] for a in ga]
+        sites = [career_site(a["url"]) for a in ga]
+        site = Counter(s for s in sites if s).most_common(1)
+        last = next((a for a in ga if a["url"].startswith("https://")), None)
+        shown = display_name(names)
+        rows.append({"company": shown, "aliases": sorted({n for n in names if name_key(n) != name_key(shown)}),
+                     "count": len(ga), "last_applied": max((a["applied"] for a in ga if a["applied"]), default=""),
+                     "career_site": site[0][0] if site else "", "last_posting": "" if site or not last else last["url"],
+                     "roles": [{"role": a["role"], "status": a["status"], "applied": a["applied"]} for a in ga]})
+    rows.sort(key=lambda r: (-r["count"], r["company"].lower()))
+    return rows
+
+
 def build(vault, today):
     vault = Path(vault)
     if not (vault / "profile").is_dir():
@@ -330,15 +428,17 @@ def build(vault, today):
     filtered.sort(key=lambda x: (x["score"] is None, -(x["score"] or 0), x["company"]))
     stage_counts = Counter(x["stage"] for x in filtered)
 
+    data_companies = companies(apps)
     apps_sorted = sorted(apps, key=lambda a: (ORDER.index(a["status"]) if a["status"] in ORDER else 99, a["status_date"] or ""), reverse=False)
     data = {
         "built": iso, "today": {"date": iso, "target_min": TARGET_MIN, "target_max": TARGET_MAX, "ready": len(ready),
                                 "packets_complete": len(packet_ok), "sent_today": len(sent_today), "sent_week": len(sent_week),
                                 "week_start": week_start.isoformat()},
-        "funnel": funnel, "leads": leads, "filtered": filtered, "weeks": weekly(sent, today), "applications": apps_sorted, "todos": todos,
+        "funnel": funnel, "leads": leads, "companies": data_companies, "filtered": filtered, "weeks": weekly(sent, today), "applications": apps_sorted, "todos": todos,
         "requirements": requirements(notes, profile_text(vault), skill_levels.load(vault)),
         "run_health": run_health(vault), "reasons": reasons, "bands": bands, "labels": reason_labels(vault),
-        "counts": {"applications": len(apps), "ledger": len(rows), "posting_notes": len(notes), "leads": len(leads), "filtered": len(filtered), "filtered_stages": dict(stage_counts)},
+        "counts": {"applications": len(apps), "ledger": len(rows), "posting_notes": len(notes), "leads": len(leads), "filtered": len(filtered), "filtered_stages": dict(stage_counts),
+                   "companies": len(data_companies)},
     }
     return data
 
@@ -395,7 +495,7 @@ def main():
         Path(a.json).write_text(json.dumps(data, indent=1, ensure_ascii=False))
     t, c = data["today"], data["counts"]
     print(f"dashboard: {c['applications']} applications, {c['ledger']} ledger lines, {c['posting_notes']} posting notes; "
-          f"ready {t['ready']}, sent today {t['sent_today']}, sent this week {t['sent_week']}; {c['leads']} leads to pick, {c['filtered']} filtered; wrote {out}")
+          f"ready {t['ready']}, sent today {t['sent_today']}, sent this week {t['sent_week']}; {c['leads']} leads to pick, {c['filtered']} filtered, {c['companies']} companies applied to; wrote {out}")
 
 
 if __name__ == "__main__":

@@ -232,6 +232,52 @@ class T(unittest.TestCase):
         for marker in ("claude-artifacts-manifest", "<!--APP_", "makeApp", "__DATA__"):
             self.assertNotIn(marker, h)
 
+    def test_career_site_rules(self):
+        sys.path.insert(0, str(SKILL / "scripts"))
+        import pipeline_dashboard as pd
+        cases = {
+            "https://job-boards.greenhouse.io/acme/jobs/123": "https://job-boards.greenhouse.io/acme",
+            "https://boards.greenhouse.io/embed/job_app?for=acme&token=1": "https://job-boards.greenhouse.io/acme",
+            "https://jobs.ashbyhq.com/acme/7fb14fae-059f-4b56-8fa3-db274b891ca2": "https://jobs.ashbyhq.com/acme",
+            "https://jobs.lever.co/acme/f05b60e7": "https://jobs.lever.co/acme",
+            "https://acme.wd5.myworkdayjobs.com/en-US/AcmeCareers/job/Remote/Engineer_R1": "https://acme.wd5.myworkdayjobs.com/en-US/AcmeCareers",
+            "https://jobs.acme.example/us/en/job/R1/Engineer": "https://jobs.acme.example/us/en",
+            "https://acme.example/careers/a526201b-8e89-4d07-ad02-a1f3facab5a0": "https://acme.example/careers",
+            "https://acme.jobs/remote/engineer/FDF4F04282A84251910B81170BD13CEB/job/": "https://acme.jobs",
+            "https://acme.example/careers?gh_jid=123": "https://acme.example/careers",
+            "https://www.linkedin.com/jobs/view/123": "",
+            "https://recruiting.paylocity.com/Recruiting/Jobs/Details/1": "",
+            "http://acme.example/careers": "",
+            "": "",
+        }
+        for url, want in cases.items():
+            self.assertEqual(pd.career_site(url), want, url)
+
+    def test_companies_tab(self):
+        apps = self.vault / "applications"
+        def add(folder, company, status, applied, url):
+            f = apps / "2026-12" / folder
+            f.mkdir(parents=True, exist_ok=True)
+            (f / "application.md").write_text(f"---\ncompany: {company}\nrole: Staff Engineer\nstatus: {status}\nstatus_date: 2026-12-10\napplied: {applied}\n---\n")
+            (f / "posting.md").write_text(f"---\nurl: \"{url}\"\nfound: 2026-12-01\n---\nText.\n")
+        add("initech-a", "Initech, Inc.", "applied", "2026-12-08", "https://jobs.ashbyhq.com/initech/1111aaaa")
+        add("initech-b", "initech", "rejected", "", "https://jobs.ashbyhq.com/initech/2222bbbb")  # rejected counts without a date
+        add("initech-c", "Initech Labs", "applied", "2026-12-09", "https://jobs.ashbyhq.com/initech/3333cccc")  # same board folds in
+        add("initech-d", "Initech", "withdrawn", "", "https://jobs.ashbyhq.com/initech/4444dddd")  # never sent: not counted
+        add("initech-e", "Initech", "ready", "", "https://jobs.ashbyhq.com/initech/5555eeee")  # not sent: not counted
+        add("vandelay", "Vandelay", "applied", "2026-12-09", "https://www.linkedin.com/jobs/view/9")
+        r, out, js = self.build()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        co = json.loads(js.read_text())["companies"]
+        top = co[0]
+        self.assertEqual((top["company"], top["count"], top["career_site"], top["last_applied"]),
+                         ("Initech", 3, "https://jobs.ashbyhq.com/initech", "2026-12-09"))
+        self.assertEqual(top["aliases"], ["Initech Labs"])
+        self.assertEqual([c["count"] for c in co], sorted([c["count"] for c in co], reverse=True))
+        v = next(c for c in co if c["company"] == "Vandelay")
+        self.assertEqual((v["career_site"], v["last_posting"]), ("", "https://www.linkedin.com/jobs/view/9"))
+        self.assertIn('id="cq"', out.read_text())
+
 
 if __name__ == "__main__":
     unittest.main()
