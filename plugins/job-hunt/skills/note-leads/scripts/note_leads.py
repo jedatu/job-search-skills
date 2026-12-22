@@ -21,6 +21,7 @@ against the vault ledger and clears links once their postings are ingested. macO
   note_leads.py refresh --vault V [--dry-run] [--note NAME | --html FILE --out FILE] [--backup-dir D]
       Brings the Status cell of each PROCESSED row in step with the vault: the application note's status and
       applied date, else the ledger decision. Only the Status cell changes; rank, summary and order stay.
+      Any text in the cell beyond the status, such as a typed note, is kept after the new status.
       An Applied cell is never downgraded, and a row the vault says nothing about is left alone. Writes only
       when a cell changed, after the same backup and changed-note check as process. --dry-run prints changes.
   note_leads.py reconcile --vault V [--note NAME | --html FILE]
@@ -254,6 +255,15 @@ def app_status(app, led):
     return None
 
 
+STATUS_RE = re.compile(r"^(?:(?:Screening|Interviewing|Offer|Rejected|Withdrawn)(?:, applied \d{4}-\d{2}-\d{2})?"
+                       r"|Applied(?: \d{4}-\d{2}-\d{2})?|Picked, not applied|Not applied|Passed)[\s.,;:-]*", re.I)
+
+
+def keep_note(old):
+    """Text in a Status cell beyond the status itself, such as a note someone typed; refresh keeps it."""
+    return STATUS_RE.sub("", old, count=1).strip()
+
+
 def status_html(text):
     e = html.escape(text)
     return f"<b>{e}</b>" if re.search(r"(^|, )[Aa]pplied", text) else e
@@ -280,6 +290,8 @@ def cmd_refresh(a):
         new = app_status(app, led)
         c = cells[3]
         old = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", c.group(2))).split())
+        if new is not None and keep_note(old):
+            new = f"{new} {keep_note(old)}"
         if new is None or new == old or (old.startswith("Applied") and not app):
             continue
         cell = f"{c.group(1)}<div>{status_html(new)}</div>\n{c.group(3)}"
