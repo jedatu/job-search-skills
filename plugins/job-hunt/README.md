@@ -31,7 +31,7 @@ sessions that clone this repo read the skills from `main` and need no install.
 | `company-prep` | Built (0.11.0). Standard library only. Reuses `cover-letter` and `check-resume` helpers. Needs web search; never opens LinkedIn, Indeed or Workday |
 | `setup-profile` | Built (0.14.0). Needs PyYAML. Calls `check-resume`. Scaffolds the vault, validates `profile/` |
 
-`routines/daily-search.md` holds the prompt for the daily scheduled task. `routines/mail-check.md` holds the prompt for the twice-daily mail check. `routines/note-leads.md` holds the prompt for the 30-minute Mac loop.
+`routines/daily-search.md` holds the prompt for the daily scheduled task. `routines/mail-check.md` holds the prompt for the twice-daily mail check. `routines/note-leads.md` holds the prompt for the two-hour Mac loop.
 
 The rest are listed in the repo's `AGENTS.md` and are built in PRD order.
 
