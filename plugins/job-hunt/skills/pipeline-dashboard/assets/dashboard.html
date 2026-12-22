@@ -42,7 +42,7 @@ a{color:var(--acc)}.head{display:flex;justify-content:space-between;align-items:
 <div id="appmsg" hidden></div>
 <div id="settings" class="card" hidden></div>
 
-<nav class="tabs" role="tablist" id="tabs"><button role="tab" id="tab-today" data-tab="today" aria-controls="panel-today">Today<span class="cnt" id="cnt-today"></span></button><button role="tab" id="tab-applications" data-tab="applications" aria-controls="panel-applications">Applications<span class="cnt" id="cnt-applications"></span></button><button role="tab" id="tab-leads" data-tab="leads" aria-controls="panel-leads">Leads<span class="cnt" id="cnt-leads"></span></button><button role="tab" id="tab-insights" data-tab="insights" aria-controls="panel-insights">Insights<span class="cnt" id="cnt-insights"></span></button><button role="tab" id="tab-filtered" data-tab="filtered" aria-controls="panel-filtered">Filtered<span class="cnt" id="cnt-filtered"></span></button></nav>
+<nav class="tabs" role="tablist" id="tabs"><button role="tab" id="tab-today" data-tab="today" aria-controls="panel-today">Today<span class="cnt" id="cnt-today"></span></button><button role="tab" id="tab-applications" data-tab="applications" aria-controls="panel-applications">Applications<span class="cnt" id="cnt-applications"></span></button><button role="tab" id="tab-companies" data-tab="companies" aria-controls="panel-companies">Companies<span class="cnt" id="cnt-companies"></span></button><button role="tab" id="tab-leads" data-tab="leads" aria-controls="panel-leads">Leads<span class="cnt" id="cnt-leads"></span></button><button role="tab" id="tab-insights" data-tab="insights" aria-controls="panel-insights">Insights<span class="cnt" id="cnt-insights"></span></button><button role="tab" id="tab-filtered" data-tab="filtered" aria-controls="panel-filtered">Filtered<span class="cnt" id="cnt-filtered"></span></button></nav>
 <section class="panel" role="tabpanel" id="panel-today" aria-labelledby="tab-today" hidden>
 <h2>Today against target</h2>
 <div class="grid" id="today"></div>
@@ -74,6 +74,13 @@ a{color:var(--acc)}.head{display:flex;justify-content:space-between;align-items:
 <div class="tools"><select id="fstatus"></select><input id="fq" placeholder="Filter by company or role" size="28"></div>
 <div class="tbl"><table id="apps"><thead><tr><th>Company</th><th>Role</th><th>Status</th><th>Applied</th><th>Updated</th><th>Next step</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
 <div class="mut" id="appsnote">The buttons copy a request. Paste it into the Project chat to start the work.</div>
+
+</section>
+<section class="panel" role="tabpanel" id="panel-companies" aria-labelledby="tab-companies" hidden>
+<h2>Companies applied to</h2>
+<div class="mut" id="conote"></div>
+<div class="bar2"><input id="cq" type="search" placeholder="Type part of a company name" aria-label="Filter companies by name"></div>
+<div class="tbl"><table id="cos"><thead><tr><th>Company</th><th>Times applied</th><th>Last applied</th><th>Career site</th></tr></thead><tbody></tbody></table></div>
 
 </section>
 <section class="panel" role="tabpanel" id="panel-insights" aria-labelledby="tab-insights" hidden>
@@ -293,7 +300,25 @@ else {
     for(const p of H.problems)c.append(el('div',null,p.portal+' · '+p.query+' · '+p.stop_reason)); $('runs').append(c);}
 }
 
-const COUNTS={today:D.todos.length,leads:D.leads.length,filtered:D.filtered.length,applications:D.counts.applications,insights:''};
+const CO = D.companies || [];
+$('conote').textContent = CO.length ? CO.length + ' companies, from ' + CO.reduce((n,c)=>n+c.count,0) + ' applications you sent. Most applications first. Spellings of one company are counted together. The career site is the employer\'s job board, taken from your posting links; where it cannot be, the last posting is linked instead.' : 'No applications sent yet.';
+function drawCompanies(){
+  const q = $('cq').value.toLowerCase().trim(), tb = document.querySelector('#cos tbody'); tb.replaceChildren();
+  let shown = 0;
+  for (const c of CO) {
+    if (q && ![c.company].concat(c.aliases||[]).some(n => n.toLowerCase().includes(q))) continue;
+    shown++;
+    const roles = c.roles.map(r => (r.applied ? usDate(r.applied) + ' ' : '') + r.role + ' (' + r.status + ')').join('\n');
+    const site = /^https:\/\//.test(c.career_site||'') ? el('a',{href:c.career_site,target:'_blank',rel:'noopener'},c.career_site.replace(/^https:\/\//,''))
+      : /^https:\/\//.test(c.last_posting||'') ? el('a',{href:c.last_posting,target:'_blank',rel:'noopener',class:'mut'},'last posting') : el('span',{class:'mut'},'none on record');
+    tb.append(el('tr',null,el('td',{title:roles},el('b',null,c.company),c.aliases&&c.aliases.length?el('div',{class:'mut'},'also '+c.aliases.join(', ')):null),
+      el('td',null,c.count),el('td',null,usDate(c.last_applied)),el('td',null,site)));
+  }
+  if (!shown) tb.append(el('tr',null,el('td',{colspan:'4',class:'mut'},CO.length ? 'No company matches.' : 'None yet.')));
+}
+$('cq').addEventListener('input', drawCompanies); drawCompanies();
+
+const COUNTS={today:D.todos.length,leads:D.leads.length,filtered:D.filtered.length,applications:D.counts.applications,companies:CO.length,insights:''};
 for(const k in COUNTS){const c=$('cnt-'+k);if(c&&COUNTS[k]!=='')c.textContent=COUNTS[k];}
 function showTab(name){
   if(!document.getElementById('panel-'+name))name='today';
