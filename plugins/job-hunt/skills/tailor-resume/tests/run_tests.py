@@ -87,6 +87,18 @@ class T(unittest.TestCase):
         rc, out = self.build({"base": "em", "skills": [["Rust"]]})
         self.assertEqual(rc, 1, out)
 
+    def test_labeled_skills_groups(self):
+        plan = {"base": "em", "skills": [{"label": "Leadership", "terms": ["architecture", "mentoring"]},
+                                         {"label": "Languages and data", "terms": ["Python", "Go", "Kafka"]}]}
+        rc, out = self.build(plan)
+        self.assertEqual(rc, 0, out)
+        text = self.out.read_text()
+        self.assertIn("Leadership: Architecture and mentoring.\nLanguages and data: Python, Go, and Kafka.\n", text)
+        plan["skills"][0]["label"] = "Tooling"
+        rc, out = self.build(plan)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("not on a base", out)
+
     def test_inventory_and_bank(self):
         r = subprocess.run([*CMD, "inventory", "--vault", str(self.vault), "--base", "em"], capture_output=True, text=True)
         inv = json.loads(r.stdout)

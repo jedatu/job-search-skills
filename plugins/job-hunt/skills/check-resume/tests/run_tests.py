@@ -81,6 +81,22 @@ class T(unittest.TestCase):
         rc, out = self.run_check(self.em.replace("CI/CD and observability.", "CI/CD and Terraform."))
         self.assertEqual(rc, 0, out)
 
+    def test_skills_labels(self):
+        rc, out = self.run_check(self.em.replace("Delivery: CI/CD", "Tooling: CI/CD"))
+        self.assertEqual(rc, 1)
+        self.assertIn("skills label 'Tooling' is not on a base", out)
+        rc, out = self.run_check(self.em.replace("Delivery: CI/CD", "Engineering: CI/CD"))
+        self.assertEqual(rc, 0, out)
+        rc, out = self.run_check(self.em.replace("Delivery: CI/CD and observability.", "Delivery: CI/CD and Rust."))
+        self.assertEqual(rc, 1)
+
+    def test_unlabeled_skills_paragraph_still_passes(self):
+        old = "Leadership: Engineering management, architecture, and mentoring.\nLanguages and data: Python, Go, PostgreSQL, Kafka, and AWS.\nDelivery: CI/CD and observability."
+        self.assertIn(old, self.em)
+        para = "Engineering management, architecture, and mentoring. Python, Go, PostgreSQL, Kafka, and AWS. CI/CD and observability."
+        rc, out = self.run_check(self.em.replace(old, para))
+        self.assertEqual(rc, 0, out)
+
     def test_pdf_pages(self):
         pdf = self.tmp / "r.pdf"
         pdf.write_bytes(b"%PDF-1.4\n/Type /Page\n/Type /Page\n/Type /Pages\n")

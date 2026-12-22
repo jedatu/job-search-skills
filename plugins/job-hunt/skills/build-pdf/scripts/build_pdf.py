@@ -65,9 +65,10 @@ SIDE = 0.5 * inch
 PAD = 6
 TEXT_WIDTH = LETTER[0] - 2 * SIDE - 2 * PAD
 SECTION_GAP, UNDER_SECTION_GAP = 9, 4
+SKILL_LABEL = re.compile(r"^([A-Z][\w /&-]{1,30}):\s+(.*)$")  # same pattern as check-resume
 GAPS = {("bullet", "company"): 7, ("body", "company"): 8, ("company", "brands"): 1, ("company", "role"): 2,
         ("brands", "role"): 2, ("role", "role"): 1, ("role", "bullet"): 2, ("bullet", "bullet"): 1.5,
-        ("bullet", "body"): 3, ("body", "body"): 4}
+        ("bullet", "body"): 3, ("body", "body"): 4, ("skill", "skill"): 1.5}
 
 
 def gap(prev, kind):
@@ -134,7 +135,7 @@ def styles():
         "name": ps("name", BOLD, 17, 21, alignment=TA_CENTER), "contact": ps("contact", alignment=TA_CENTER),
         "section": ps("section", BOLD, 10.5, 13, alignment=TA_CENTER), "body": ps("body", alignment=TA_JUSTIFY),
         "dates": ps("dates", BOLD, alignment=TA_RIGHT), "brands": ps("brands", ITALIC, 9, 11.5, textColor=MUTED),
-        "role": ps("role"), "bullet": ps("bullet", lead=11.4, leftIndent=16, bulletIndent=5, bulletFontName=REGULAR),
+        "role": ps("role"), "skill": ps("skill"), "bullet": ps("bullet", lead=11.4, leftIndent=16, bulletIndent=5, bulletFontName=REGULAR),
     }
 
 
@@ -190,12 +191,14 @@ def render_resume(src, out):
 
     add(Paragraph(xml((target or "Resume").upper()), st["section"]), "section")
     n = len(lines)
+    section = ""
     while i < n:
         line = lines[i]
         if not line.strip():
             i += 1; continue
         if line.startswith("## "):
             h = line[3:].strip()
+            section = h.lower()
             if h.lower() != "summary":
                 add(Paragraph(xml(h.upper()), st["section"]), "section")
             i += 1; continue
@@ -236,6 +239,9 @@ def render_resume(src, out):
             add(role_line(st, line), "role"); i += 1; continue
         if line.startswith("- "):
             add(Paragraph(rich(line[2:].strip()), st["bullet"], bulletText="•"), "bullet"); i += 1; continue
+        label = SKILL_LABEL.match(line.strip()) if section == "skills" else None
+        if label:
+            add(Paragraph(f"<b>{xml(label.group(1))}:</b> {rich(label.group(2))}", st["skill"]), "skill"); i += 1; continue
         add(Paragraph(rich(line.strip()), st["body"]), "body"); i += 1
     doc = SimpleDocTemplate(str(out), pagesize=LETTER, leftMargin=SIDE, rightMargin=SIDE,
                             topMargin=0.45 * inch, bottomMargin=0.45 * inch,

@@ -28,7 +28,7 @@ PDFs are never the record. When the applicant has deleted them or asks for them 
 
 ## Layout, and why
 
-- One column, Arial (Liberation Sans, then Helvetica, when Arial is missing). Section headings centered. Employer in capitals, dates right-aligned and spelled out, the title line in bold.
+- One column, Arial (Liberation Sans, then Helvetica, when Arial is missing). Section headings centered. Employer in capitals, dates right-aligned and spelled out, the title line in bold. A labeled skills line prints its label in bold, one line per label.
 - Plain text only: contact details on a resume are not links. Workday put link annotations into a job description.
 - Uncompressed PDF. Workday's upload endpoint refused a compressed resume.
 - The letter's LinkedIn link uses `https://www.` because some boards fail without it.

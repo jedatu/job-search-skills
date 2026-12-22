@@ -23,6 +23,7 @@ description: Use before showing or saving any resume, and whenever another skill
 - Summary sentences, skills, job headings, date lines, titles, education and bullets match the EM base, the IC base or a bank word for word. Only the header title is free text.
 - One wording per fact ID and per summary slot. "Do not pair with" and "Requires" lines in the banks. Retired wordings fail. A set of quoted lines under one use prints together.
 - Light bold: at most one bold span per bullet, none in the summary or skills.
+- Skills lines may start with a label, such as `Cloud: AWS, Kafka.`. A label must appear on the EM or IC base. Every term after it is checked as usual.
 - Style: no em dashes, parentheticals, first-person pronouns or banned filler words, en dashes only in date lines.
 - Optional applicant rules from a `## Resume checks` section of `profile/applicant.md`: `- Off-resume employers: a, b`, `- Earliest year on a resume: YYYY`, `- Banned phrases: x, y`. Without the section those checks are skipped and the script warns.
 - A PDF beside the markdown must be two pages. No PDF is a warning, not a failure.

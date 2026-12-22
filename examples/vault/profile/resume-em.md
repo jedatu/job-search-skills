@@ -14,7 +14,9 @@ Before that, led the Globex Labs payments team on a ledger service.
 
 ## Skills
 
-Engineering management, architecture, and mentoring. Python, Go, PostgreSQL, Kafka, and AWS. CI/CD and observability.
+Leadership: Engineering management, architecture, and mentoring.
+Languages and data: Python, Go, PostgreSQL, Kafka, and AWS.
+Delivery: CI/CD and observability.
 
 ## Experience
 
