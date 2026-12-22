@@ -107,11 +107,27 @@ def build(vault, plan):
         paras = [l for _, l in pt["summary"]]
 
     if "skills" in plan:
-        lines = []
+        skills, loose = [], []
         for g in plan["skills"]:
+            label = None
+            if isinstance(g, dict):
+                label, g = (g.get("label") or "").strip(), g.get("terms", [])
+                if not label:
+                    raise PlanError("a labeled skills group needs a label")
             g = [t.strip() for t in g if t.strip()]
-            lines.append(g[0] + "." if len(g) == 1 else (" and ".join(g) if len(g) == 2 else ", ".join(g[:-1]) + ", and " + g[-1]) + ".")
-        skills = [" ".join(lines)]
+            if not g:
+                raise PlanError("a skills group is empty")
+            sentence = g[0] + "." if len(g) == 1 else (" and ".join(g) if len(g) == 2 else ", ".join(g[:-1]) + ", and " + g[-1]) + "."
+            if label is None:
+                loose.append(sentence)
+                continue
+            if loose:
+                skills.append(" ".join(loose)); loose = []
+            if re.match(r"[a-z][a-z]", sentence):
+                sentence = sentence[0].upper() + sentence[1:]
+            skills.append(f"{label}: {sentence}")
+        if loose:
+            skills.append(" ".join(loose))
     else:
         skills = [l for _, l in pt["skills"]]
 

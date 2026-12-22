@@ -36,8 +36,18 @@ def sentences(paragraph):
     return [s for s in re.split(r"(?<=[.!?])\s+", norm(paragraph)) if s]
 
 
+SKILL_LABEL = re.compile(r"^([A-Z][\w /&-]{1,30}):\s+(.*)$")
+
+
+def split_label(line):
+    """'Cloud: AWS, Kafka.' -> ('Cloud', 'AWS, Kafka.'). A line with no label gives (None, line)."""
+    m = SKILL_LABEL.match(norm(line))
+    return (m.group(1), m.group(2)) if m else (None, line)
+
+
 def skill_terms(line):
     terms = []
+    line = split_label(line)[1]
     for sent in re.split(r"\.\s+", norm(line).rstrip(".")):
         if "," not in sent and " and " in sent:
             sent = sent.replace(" and ", ", ")
@@ -192,7 +202,7 @@ def id_index(bank):
 
 def pool(vault):
     bb, sb = read_bank(vault, "bullet-bank.md"), read_bank(vault, "summary-bank.md")
-    p = {k: set() for k in ("bullets", "summary", "skills", "jobs", "dates", "titles", "education")}
+    p = {k: set() for k in ("bullets", "summary", "skills", "labels", "jobs", "dates", "titles", "education")}
     contact = name = None
     for base, fn in BASES.items():
         if not (Path(vault) / "profile" / fn).is_file():
@@ -205,6 +215,8 @@ def pool(vault):
             p["summary"].update(sentences(line))
         for _, line in pt["skills"]:
             p["skills"].update(t.lower() for t in skill_terms(line))
+            if split_label(line)[0]:
+                p["labels"].add(split_label(line)[0].lower())
         for k in ("jobs", "dates", "titles", "education"):
             p[k].update(norm(l) for _, l in pt[k])
         if base == "em":
@@ -312,8 +324,9 @@ def check(vault, path, p=None, rl=None, pdf=None):
     for n, line in parts["skills"]:
         if "**" in line:
             fails.append(f"line {n}: bold in the skills.")
-        if re.match(r"^[A-Z][\w /&-]{2,30}:", line):
-            fails.append(f"line {n}: skills line has a category label.")
+        label = split_label(line)[0]
+        if label and label.lower() not in p["labels"]:
+            fails.append(f"line {n}: skills label '{label}' is not on a base. Labels come only from the bases.")
         for t in skill_terms(line):
             if t.lower() in p["never"]:
                 fails.append(f"line {n}: '{t}' is on the never list for skills.")

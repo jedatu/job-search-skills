@@ -10,7 +10,7 @@ A JSON file. Every field except `base` is optional. An empty plan rebuilds the b
     ["s-opener:2", "s-hands-on:1"],
     ["s-fb-role", "s-fb-architecture"]
   ],
-  "skills": [["Architecture", "mentoring"], ["Python", "Go", "Kafka"]],
+  "skills": [{"label": "Engineering", "terms": ["Architecture", "mentoring"]}, {"label": "Cloud", "terms": ["Kafka", "IaC"]}],
   "jobs": [
     {"match": "Principal", "company": "Fortune", "bullets": ["fb-telemetry-adr", "fb-rest-apis:1"]}
   ],
@@ -21,7 +21,7 @@ A JSON file. Every field except `base` is optional. An empty plan rebuilds the b
 - `base`: `em` or `ic`. Names the vault files `profile/resume-em.md` and `resume-ic.md`.
 - `title`: the header title, the only free text. A plain line. Match the posting's title where the record supports it, and never claim a level the record lacks.
 - `summary`: paragraphs, each a list of summary-bank IDs. `id:N` picks use N, 1-based, in the order the bank lists them. A bare ID is use 1, normally the default. Leave `summary` out to keep the base summary.
-- `skills`: groups of terms, each rendered as one sentence. Every term must be on a base or in the bank's allowed list. Leave out to keep the base skills.
+- `skills`: groups of terms. A labeled group, `{"label": ..., "terms": [...]}`, prints as its own line, `Label: Term, term, and term.` Use only the labels on the base, in the base's order, and drop a line the posting does not need. A plain list of terms is an unlabeled sentence, kept for bases without labels. Every term must be on a base or in the bank's allowed list. Use the posting's spelling where the bank allows both, such as IaC or infrastructure as code. Leave out to keep the base skills.
 - `jobs`: replaces one job's bullets. `match` is a substring of the job's title line, `company` of its heading. It must hit exactly one job. A bullet ref is a bullet-bank ID, `id:N` as above. A use with several quoted lines prints them all. Jobs not listed keep the base bullets.
 - `bold`: fact ID to one phrase. The phrase must appear exactly once in that bullet. One keyword or metric per bullet at most. Bold only what the posting screens for.
 

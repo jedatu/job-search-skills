@@ -14,7 +14,9 @@ Before that, led the Globex Labs payments team on a ledger service.
 
 ## Skills
 
-Architecture, mentoring, and Terraform. Python, Go, PostgreSQL, Kafka, and AWS. CI/CD and observability.
+Engineering: Architecture, mentoring, and Terraform.
+Languages and data: Python, Go, PostgreSQL, Kafka, and AWS.
+Delivery: CI/CD and observability.
 
 ## Experience
 
