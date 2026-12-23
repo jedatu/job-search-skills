@@ -18,7 +18,7 @@ h1{font-size:20px;margin:0 0 2px}h2{font-size:16px;margin:28px 0 8px;border-bott
 .bar{height:16px;background:var(--line);border-radius:4px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--acc)}
 .frow{display:grid;grid-template-columns:150px 1fr 48px;gap:8px;align-items:center;margin:4px 0}
 table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
-td:nth-child(n+4):not(.mut):not(.why){white-space:nowrap}.pill{white-space:nowrap}.bar2{display:flex;gap:8px;margin:8px 0}.bar2 input{flex:1}th[data-k]{cursor:pointer;user-select:none}th[data-k]:hover{text-decoration:underline}
+td:nth-child(n+4):not(.mut):not(.why){white-space:nowrap}.pill{white-space:nowrap}.bar2{display:flex;gap:8px;margin:8px 0}.bar2 input{flex:1}th[data-k]{cursor:pointer;user-select:none}th[data-k]:hover{text-decoration:underline}th[aria-sort=ascending]::after{content:' \25B2';font-size:.75em}th[aria-sort=descending]::after{content:' \25BC';font-size:.75em}
 th{color:var(--mut);font-weight:500;font-size:12px}
 .tbl{overflow-x:auto}.why{min-width:210px}.why span{display:inline-block;white-space:nowrap}.chips{margin-bottom:2px}.rs{display:inline-block;white-space:nowrap;cursor:help}.rs.neg{color:var(--bad)}.rs.unk,.rs.re{color:var(--mut)}.rs.out{color:var(--mut);font-weight:500}.age{white-space:nowrap}.post{min-width:280px}
 button,select,input{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:3px 8px;cursor:pointer}
@@ -54,7 +54,7 @@ a{color:var(--acc)}.head{display:flex;justify-content:space-between;align-items:
 <section class="panel" role="tabpanel" id="panel-leads" aria-labelledby="tab-leads" hidden>
 <h2>Leads to pick</h2>
 <div class="mut" id="leadnote"></div>
-<div class="tbl"><table id="leads"><thead><tr><th>Score</th><th>Company</th><th>Title</th><th class="age">Posting age</th><th>Location</th><th>Pay</th><th>Why</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
+<div class="tbl"><table id="leads"><thead><tr><th data-k="score" aria-sort="descending">Score</th><th data-k="company">Company</th><th data-k="title">Title</th><th class="age" data-k="posting_age">Posting age</th><th data-k="location">Location</th><th data-k="salary">Pay</th><th data-k="why">Why</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
 <div class="mut" id="legend">🌈 stretch · ✅ strong stack · 🧳 EM or IC role · 🎯 industry · 🏭 non-tech · 💰 💵 pay · ❌ gap · ? unknown · ⛔ ruled out. Hover any reason for its meaning.</div>
 
 </section>
@@ -158,6 +158,14 @@ function sortedReasons(codes){return codes.map((c,n)=>[c,n]).sort((a,b)=>rank(a[
 function reasonSpans(codes,stretch,title){const cs=sortedReasons(stretch?['stretch'].concat(codes):codes);const out=[];cs.forEach((c,i)=>{if(i)out.push(' ');out.push(chip(c,title));});return out;}
 function card(label,val,sub,cls){return el('div',{class:'card'},el('div',{class:'mut'},label),el('div',{class:'big '+(cls||'')},val),sub?el('div',{class:'mut'},sub):null);}
 
+// Click-to-sort tables. Blanks sort last either way; Pay sorts by its first dollar figure.
+function payNum(s){const m=String(s||'').replace(/,/g,'').match(/\$\s*(\d+(?:\.\d+)?)\s*([kK])?/);if(!m)return null;const n=parseFloat(m[1])*(m[2]?1000:1);return n<1000?n*1000:n;}
+function sortVal(x,k,why){if(k==='why')return why(x);if(k==='salary')return payNum(x.salary);const v=x[k];return typeof v==='string'&&v!==''&&!isNaN(v)?Number(v):v;}
+function sortRows(rows,st,why){return rows.slice().sort((a,b)=>{const u=sortVal(a,st.k,why),v=sortVal(b,st.k,why);
+  if((u==null||u==='')&&(v==null||v===''))return 0;if(u==null||u==='')return 1;if(v==null||v==='')return -1;
+  return (typeof u==='number'&&typeof v==='number'?u-v:String(u).localeCompare(String(v)))*st.dir;});}
+function markSort(t,st){for(const th of document.querySelectorAll(t+' th[data-k]'))th.setAttribute('aria-sort',th.dataset.k===st.k?(st.dir>0?'ascending':'descending'):'none');}
+function sortHeaders(t,get,set){for(const th of document.querySelectorAll(t+' th[data-k]'))th.addEventListener('click',()=>{const st=get(),k=th.dataset.k;set({k,dir:st.k===k?-st.dir:(k==='score'||k==='salary'?-1:1)});});}
 function render(D){
 if (D.labels) LBL = D.labels;
 $('built').textContent = 'Built ' + D.built + ' from ' + D.counts.applications + ' applications and ' + D.counts.ledger + ' postings seen.';
@@ -172,16 +180,22 @@ const fmax = Math.max(1, ...D.funnel.map(f => f.n));
 for (const f of D.funnel) $('funnel').append(el('div',{class:'frow'}, f.stage, el('div',{class:'bar'},el('i',{style:'width:'+Math.round(100*f.n/fmax)+'%'})), el('b',null,f.n)));
 
 const LN = D.leads;
-$('leadnote').textContent = LN.length ? LN.length + ' shortlisted postings with no decision, best score first. Pick copies a request to paste into the Project chat; that starts the packet. Posting age counts from the employer\'s posting date; * means that date is unknown and it counts from the day found.' : 'No shortlisted postings waiting for a decision.';
-const lt = document.querySelector('#leads tbody');
-for (const x of LN) {
-  const link = /^https:\/\//.test(x.url) ? el('a',{href:x.url,target:'_blank',rel:'noopener'},x.title) : x.title;
-  lt.append(el('tr',null,el('td',null,el('b',null,x.score),null),el('td',null,x.company),el('td',null,link),el('td',{class:'age'},ageCell(x)),el('td',{class:'mut'},x.location),el('td',{class:'mut'},x.salary),
-    el('td',{class:'why'},el('div',{class:'chips'},...reasonSpans(x.reasons,x.stretch,x.title)),x.summary?el('div',{class:'mut'},x.summary):null),
-    el('td',null,el('button',{on:{click:()=>copy('Pick posting '+x.key+' ('+x.company+', '+x.title+'): create its application packet.')}},'Pick'),' ',
-      actBtn('Pass','Pass on posting '+x.key+' ('+x.company+', '+x.title+').',{title:'Pass on '+x.company+', '+x.title,script:'rank-postings/scripts/rank_postings.py',args:['pass','--keys',x.key],paths:['postings'],message:'postings: pass on '+x.company+' '+x.title}),' ',
-      actBtn('Closed','Posting '+x.key+' ('+x.company+', '+x.title+') is no longer available: mark it closed.',{title:'Mark closed: '+x.company+', '+x.title,script:'rank-postings/scripts/rank_postings.py',args:['pass','--closed','--keys',x.key],paths:['postings'],message:'postings: '+x.company+' '+x.title+' closed'}))));
+$('leadnote').textContent = LN.length ? LN.length + ' shortlisted postings with no decision, best score first. Click a column header to sort; click it again to reverse. Pick copies a request to paste into the Project chat; that starts the packet. Posting age counts from the employer\'s posting date; * means that date is unknown and it counts from the day found.' : 'No shortlisted postings waiting for a decision.';
+const leadWhy = x => x.reasons.map(reasonText).join(' ')+' '+(x.summary||'');
+let lsort = {k:'score', dir:-1};
+function drawLeads(){
+  const lt = document.querySelector('#leads tbody'); lt.replaceChildren();
+  for (const x of sortRows(LN, lsort, leadWhy)) {
+    const link = /^https:\/\//.test(x.url) ? el('a',{href:x.url,target:'_blank',rel:'noopener'},x.title) : x.title;
+    lt.append(el('tr',null,el('td',null,el('b',null,x.score),null),el('td',null,x.company),el('td',null,link),el('td',{class:'age'},ageCell(x)),el('td',{class:'mut'},x.location),el('td',{class:'mut'},x.salary),
+      el('td',{class:'why'},el('div',{class:'chips'},...reasonSpans(x.reasons,x.stretch,x.title)),x.summary?el('div',{class:'mut'},x.summary):null),
+      el('td',null,el('button',{on:{click:()=>copy('Pick posting '+x.key+' ('+x.company+', '+x.title+'): create its application packet.')}},'Pick'),' ',
+        actBtn('Pass','Pass on posting '+x.key+' ('+x.company+', '+x.title+').',{title:'Pass on '+x.company+', '+x.title,script:'rank-postings/scripts/rank_postings.py',args:['pass','--keys',x.key],paths:['postings'],message:'postings: pass on '+x.company+' '+x.title}),' ',
+        actBtn('Closed','Posting '+x.key+' ('+x.company+', '+x.title+') is no longer available: mark it closed.',{title:'Mark closed: '+x.company+', '+x.title,script:'rank-postings/scripts/rank_postings.py',args:['pass','--closed','--keys',x.key],paths:['postings'],message:'postings: '+x.company+' '+x.title+' closed'}))));
+  }
+  markSort('#leads', lsort);
 }
+sortHeaders('#leads', () => lsort, v => { lsort = v; drawLeads(); }); drawLeads();
 const EX = D.filtered, SC = D.counts.filtered_stages || {};
 $('exnote').textContent = EX.length ? EX.length + ' postings are not leads: ' + Object.entries(SC).map(([k,v])=>v+' '+k.toLowerCase()).join(', ') + '. Passed is your own decline. Closed is a posting no longer available. Gated was dropped by a rule before grading, so it has no score. Ruled out was graded, then failed a hard rule. Click a column header to sort. Reconsider copies a request to paste into the Project chat.' : 'Nothing filtered.';
 const xs = $('xstage'); xs.append(el('option',{value:''},'All stages'));
@@ -190,20 +204,16 @@ const whyText = x => x.reasons.map(reasonText).join(' ');
 let xsort = {k:'score', dir:-1};
 function drawFiltered(){
   const q = $('xq').value.toLowerCase().trim(), sg = xs.value, tb = document.querySelector('#excl tbody'); tb.replaceChildren();
-  const val = x => xsort.k==='why' ? whyText(x)+' '+(x.summary||'') : x[xsort.k];
-  const rows = EX.filter(x => (!sg || x.stage===sg) && (!q || [x.stage,x.score,x.company,x.title,x.location,x.salary,x.summary,x.reasons.join(' '),whyText(x)].join(' ').toLowerCase().includes(q)));
-  rows.sort((a,b) => { const u=val(a), v=val(b);
-    if ((u==null||u==='') && (v==null||v==='')) return 0; if (u==null||u==='') return 1; if (v==null||v==='') return -1;
-    return (typeof u==='number' && typeof v==='number' ? u-v : String(u).localeCompare(String(v))) * xsort.dir; });
+  const rows = sortRows(EX.filter(x => (!sg || x.stage===sg) && (!q || [x.stage,x.score,x.company,x.title,x.location,x.salary,x.summary,x.reasons.join(' '),whyText(x)].join(' ').toLowerCase().includes(q))), xsort, x => whyText(x)+' '+(x.summary||''));
   for (const x of rows) {
     const link = /^https:\/\//.test(x.url) ? el('a',{href:x.url,target:'_blank',rel:'noopener'},x.title) : x.title;
     tb.append(el('tr',null,el('td',null,x.stage),el('td',null,x.score==null?'':el('b',null,x.score)),el('td',null,x.company),el('td',null,link),el('td',{class:'mut'},x.location),el('td',{class:'mut'},x.salary),
       el('td',{class:'why'},el('div',{class:'chips'},...reasonSpans(x.reasons,false,x.title)),x.summary?el('div',{class:'mut'},x.summary):null),
       el('td',null,x.stage==='Gated'||x.stage==='Closed'?null:actBtn('Reconsider','Reconsider filtered posting '+x.key+' ('+x.company+', '+x.title+'): move it to the shortlist.',{title:'Reconsider '+x.company+', '+x.title,script:x.stage==='Passed'?'reconsider/scripts/reconsider.py':'rank-postings/scripts/rank_postings.py',args:[x.stage==='Passed'?'reopen':'reinstate','--keys',x.key],paths:['postings'],message:'postings: reconsider '+x.company+' '+x.title}))));
   }
-  for (const th of document.querySelectorAll('#excl th[data-k]')) th.setAttribute('aria-sort', th.dataset.k===xsort.k ? (xsort.dir>0?'ascending':'descending') : 'none');
+  markSort('#excl', xsort);
 }
-for (const th of document.querySelectorAll('#excl th[data-k]')) th.addEventListener('click', () => { xsort = {k:th.dataset.k, dir: xsort.k===th.dataset.k ? -xsort.dir : (th.dataset.k==='score'?-1:1)}; drawFiltered(); });
+sortHeaders('#excl', () => xsort, v => { xsort = v; drawFiltered(); });
 $('xq').addEventListener('input', drawFiltered); xs.addEventListener('change', drawFiltered); drawFiltered();
 function discardBtn(x){
   if (x.kind!=='send' && x.kind!=='packet') return null;
