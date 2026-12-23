@@ -42,7 +42,7 @@ a{color:var(--acc)}.head{display:flex;justify-content:space-between;align-items:
 <div id="appmsg" hidden></div>
 <div id="settings" class="card" hidden></div>
 
-<nav class="tabs" role="tablist" id="tabs"><button role="tab" id="tab-today" data-tab="today" aria-controls="panel-today">Today<span class="cnt" id="cnt-today"></span></button><button role="tab" id="tab-applications" data-tab="applications" aria-controls="panel-applications">Applications<span class="cnt" id="cnt-applications"></span></button><button role="tab" id="tab-companies" data-tab="companies" aria-controls="panel-companies">Companies<span class="cnt" id="cnt-companies"></span></button><button role="tab" id="tab-leads" data-tab="leads" aria-controls="panel-leads">Leads<span class="cnt" id="cnt-leads"></span></button><button role="tab" id="tab-insights" data-tab="insights" aria-controls="panel-insights">Insights<span class="cnt" id="cnt-insights"></span></button><button role="tab" id="tab-filtered" data-tab="filtered" aria-controls="panel-filtered">Filtered<span class="cnt" id="cnt-filtered"></span></button></nav>
+<nav class="tabs" role="tablist" id="tabs"><button role="tab" id="tab-today" data-tab="today" aria-controls="panel-today">Today<span class="cnt" id="cnt-today"></span></button><button role="tab" id="tab-leads" data-tab="leads" aria-controls="panel-leads">Leads<span class="cnt" id="cnt-leads"></span></button><button role="tab" id="tab-applications" data-tab="applications" aria-controls="panel-applications">Applications<span class="cnt" id="cnt-applications"></span></button><button role="tab" id="tab-companies" data-tab="companies" aria-controls="panel-companies">Companies<span class="cnt" id="cnt-companies"></span></button><button role="tab" id="tab-filtered" data-tab="filtered" aria-controls="panel-filtered">Filtered<span class="cnt" id="cnt-filtered"></span></button><button role="tab" id="tab-insights" data-tab="insights" aria-controls="panel-insights">Insights<span class="cnt" id="cnt-insights"></span></button></nav>
 <section class="panel" role="tabpanel" id="panel-today" aria-labelledby="tab-today" hidden>
 <h2>Today against target</h2>
 <div class="grid" id="today"></div>
@@ -278,7 +278,7 @@ for (const w of D.weeks) {
     tb = el('tbody');
   for (const a of w.apps) tb.append(el('tr',null,el('td',null,usDate(a.applied)),el('td',null,a.company),
     el('td',null,/^https:\/\//.test(a.url||'')?el('a',{href:a.url,target:'_blank',rel:'noopener'},a.role):a.role),el('td',null,el('span',{class:'pill'},a.status))));
-  if (w.apps.length) c.append(el('div',{class:'tbl'},el('table',null,tb)));
+  if (w.apps.length) c.append(el('div',{class:'tbl'},el('table',null,el('thead',null,el('tr',null,el('th',null,'Applied'),el('th',null,'Company'),el('th',null,'Role'),el('th',null,'Status'))),tb)));
   if (w.apps.length && w === D.weeks[0]) c.open = true;
   $('weeks').append(c);
 }
