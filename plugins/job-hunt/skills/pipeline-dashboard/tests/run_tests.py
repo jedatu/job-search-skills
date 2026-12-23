@@ -65,6 +65,8 @@ class T(unittest.TestCase):
         self.assertNotIn("__DATA__", html)
         for tab in ("today", "leads", "filtered", "applications", "insights"):
             self.assertIn(f'id="panel-{tab}"', html)
+        for k in ("score", "company", "title", "posting_age", "location", "salary", "why"):  # every Leads column sorts
+            self.assertIn(f'data-k="{k}"', html.split('id="leads"')[1].split("</thead>")[0])
 
     def test_missing_profile_fails(self):
         shutil.rmtree(self.vault / "profile")
