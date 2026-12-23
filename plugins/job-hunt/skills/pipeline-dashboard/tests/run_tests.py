@@ -65,6 +65,11 @@ class T(unittest.TestCase):
         self.assertNotIn("__DATA__", html)
         for tab in ("today", "leads", "filtered", "applications", "insights"):
             self.assertIn(f'id="panel-{tab}"', html)
+        import re
+        nav = html.split('id="tabs">')[1].split("</nav>")[0]
+        self.assertEqual(re.findall(r'data-tab="(\w+)"', nav),
+                         ["today", "leads", "applications", "companies", "filtered", "insights"])
+        self.assertIn("el('th',null,'Status'))),tb)", html)  # Applied by week tables carry a Status column
         for k in ("score", "company", "title", "posting_age", "location", "salary", "why"):  # every Leads column sorts
             self.assertIn(f'data-k="{k}"', html.split('id="leads"')[1].split("</thead>")[0])
 
