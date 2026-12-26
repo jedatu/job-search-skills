@@ -391,6 +391,8 @@ class T(unittest.TestCase):
         self.assertIsNone(ck(title="Staff Engineer, Kotlin Platform", company="Kotlin Labs")[0])  # the company's product
         self.assertIsNone(ck(title="Staff Engineer, golang")[0])
         self.assertEqual(ck(location="Seattle, WA")[1], ["pay:unknown"])  # relocation is a penalty, not a drop
+        self.assertEqual(prefilter.check(P(1, location="Seattle, WA"), cfg, "preferred_only")[0], "loc:relocation")
+        self.assertIsNone(prefilter.check(P(1, location="Remote, US"), cfg, "preferred_only")[0])
         cfg["shortlist_min"] = 90
         self.assertEqual(ck(location="Seattle, WA")[0], "ceiling")  # 100 - 15 cannot reach 90
 

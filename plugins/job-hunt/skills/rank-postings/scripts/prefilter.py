@@ -68,8 +68,10 @@ def title_tech(title, cfg):
     return found
 
 
-def check(p, cfg):
-    """p: a find-postings line (title, company, location, salary, text). Returns (reason or None, flags)."""
+def check(p, cfg, relocation="keep"):
+    """p: a find-postings line (title, company, location, salary, text). Returns (reason or None, flags).
+    relocation="preferred_only" also drops loc:relocation (a move outside location.preferred_places).
+    That is a volume switch, not a ranking rule: the ranking only lowers such a score."""
     fm = {"title": p.get("title") or "", "company": p.get("company") or "", "location": p.get("location") or "",
           "salary": p.get("salary") or ""}
     auto = rp.auto_read(fm, p.get("text") or "", cfg)
@@ -79,6 +81,8 @@ def check(p, cfg):
     adj, codes = rp.adjustments(auto, {}, cfg)
     if "excl:pay" in codes:
         return "excl:pay", flags
+    if relocation == "preferred_only" and "loc:relocation" in codes:
+        return "loc:relocation", flags
     if not auto["band"]:
         flags.append("pay:unknown")
     if auto["country"] == "unknown" or auto["work_mode"] == "unknown":

@@ -8,7 +8,8 @@ steps: the light job list first, then the full text and pay only for jobs that p
 location and date. Hosts: boards-api.greenhouse.io, api.lever.co, api.ashbyhq.com. No key.
 
 cfg (profile/portals.yaml portals.sweep): enabled, ats (default all three), exclude_companies,
-workers (default 8). One report line per ATS: query sweep:<ats>; stats in ctx["sweep_stats"]."""
+workers (default 8), relocation: keep (default; the ranking formula, which never drops a move) or
+preferred_only (also drop jobs that need a move outside location.preferred_places). One report line per ATS: query sweep:<ats>; stats in ctx["sweep_stats"]."""
 import concurrent.futures as cf
 import sys
 from pathlib import Path
@@ -48,14 +49,14 @@ def _fetch(ats, board):
     return ats_feeds.FETCHERS[ats](board, {})[0]
 
 
-def _passes(p, searches, today, rcfg, excl, stats, text_known=True):
+def _passes(p, searches, today, rcfg, excl, stats, text_known=True, relocation="keep"):
     if boards.is_excluded("", p.get("company"), excl):
         stats["excluded"] = stats.get("excluded", 0) + 1
         return False
     why = shared_filter.check(p, searches, today)
     if not why:
         q = p if text_known else {**p, "text": ""}
-        why, flags = prefilter.check(q, rcfg)
+        why, flags = prefilter.check(q, rcfg, relocation)
         if not why and flags and text_known:
             p["prefilter_flags"] = flags
         why = why and "prefilter:" + ":".join(why.split(":")[:2])
@@ -70,6 +71,9 @@ def run(name, searches, cfg, ctx):
     rcfg = prefilter.config(vault)
     excl = boards.excluded(pcfg)
     workers = int(cfg.get("workers") or 8)
+    reloc = cfg.get("relocation") or "keep"
+    if reloc not in ("keep", "preferred_only"):
+        raise SystemExit("portals.sweep.relocation must be keep or preferred_only")
     ctx.setdefault("sweep_stats", {})
     for ats in cfg.get("ats") or boards.ATS:
         blist = boards.sweep_list(vault, pcfg, ats)
@@ -96,7 +100,7 @@ def run(name, searches, cfg, ctx):
                 st["ok"] += 1
                 st["jobs"] += len(found)
                 for p in found:
-                    if _passes(p, searches, today, rcfg, excl, st, text_known=(ats != "greenhouse")):
+                    if _passes(p, searches, today, rcfg, excl, st, text_known=(ats != "greenhouse"), relocation=reloc):
                         kept.append(p)
             if ats == "greenhouse" and kept:
                 first, kept = kept, []
@@ -104,7 +108,7 @@ def run(name, searches, cfg, ctx):
                     if full is None:
                         st["errors"] += 1
                         continue
-                    if _passes(full, searches, today, rcfg, excl, st):
+                    if _passes(full, searches, today, rcfg, excl, st, relocation=reloc):
                         kept.append(full)
         st["kept"] = len(kept)
         ctx["sweep_stats"][ats] = st

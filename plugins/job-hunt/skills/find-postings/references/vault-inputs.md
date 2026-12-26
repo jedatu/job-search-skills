@@ -25,7 +25,9 @@ portals:
   sweep:      {enabled: true,                       # every public board in references/boards/
                exclude_companies: [Name, ..],      # matched to the board slug and company name, any case or spacing
                ats: [greenhouse, ashby, lever],    # optional, default all three
-               workers: 8}                         # optional, parallel requests
+               workers: 8,                         # optional, parallel requests
+               relocation: keep}                   # keep (default, the ranking formula) or preferred_only:
+                                                   # also drop jobs needing a move outside preferred_places
   ats_search: {enabled: true}
   aggregator: {enabled: true, provider: jsearch,   # or jobspipe
                max_requests: 20, max_pages: 2,     # jsearch

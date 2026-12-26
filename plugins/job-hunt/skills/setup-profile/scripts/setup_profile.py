@@ -183,6 +183,8 @@ def check_portals(d, r):
     sw = ports.get("sweep") or {}
     if not isinstance(sw.get("exclude_companies", []), list):
         r.err("profile/portals.yaml: sweep.exclude_companies must be a list")
+    if sw.get("relocation", "keep") not in ("keep", "preferred_only"):
+        r.err("profile/portals.yaml: sweep.relocation must be keep or preferred_only")
     if (not any(p.get("enabled") and p.get("boards") for p in ats) and not (ports.get("ats_search") or {}).get("enabled")
             and not sw.get("enabled")):
         r.warn("profile/portals.yaml: no ATS board and no ATS search; find-postings will find nothing")
