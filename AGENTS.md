@@ -39,7 +39,7 @@ README.md
 |---|---|
 | `setup-profile` | Builds and refreshes the bases, banks, criteria, searches and portal switches in the vault |
 | `check-resume` | Fails any resume text not in the bases or banks; strips bold first |
-| `find-postings` | Runs every enabled portal through its translation step and the shared filter; writes run reports |
+| `find-postings` | Discovers new company boards, runs every enabled portal and the sweep of all public ATS boards through the shared filter and the ranking prefilter; writes run reports |
 | `ingest-postings` | The only writer of postings: schema check, key, ledger check, inbox notes |
 | `rank-postings` | Gates, 0 to 100 score, reason codes, stretch flag, requirements |
 | `note-leads` | Reads new links from the shared Apple Note on the Mac, finds each employer posting, ingests and ranks it, clears the link |
@@ -73,7 +73,8 @@ together.
   `career-index.md`, `resume-em.md`, `resume-ic.md`, `bullet-bank.md`, `summary-bank.md`,
   `criteria.yaml`, `skills.yaml`, `ranking-rubric.md` (optional), `note-leads.yaml` (optional), `searches.yaml`, `portals.yaml`, `application-answers.md`
 - `postings/inbox/`, `postings/shortlist/`, `postings/ledger/YYYY-MM.jsonl`,
-  `postings/runs/YYYY-MM.jsonl`. There is no full-text archive of postings.
+  `postings/runs/YYYY-MM.jsonl`, `postings/boards.jsonl` (company job boards found by discovery,
+  append-only, written by `find-postings`). There is no full-text archive of postings.
 - `applications/YYYY-MM/<company>-<role>/` with `application.md`, `posting.md`, `resume.md`,
   `cover-letter.md`, `cover-letter-reasoning.md`, `contact.md`, and when an interview comes up
   `company-cheat-sheet.md` and `talking-points.md`

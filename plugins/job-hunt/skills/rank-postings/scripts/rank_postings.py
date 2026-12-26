@@ -47,6 +47,7 @@ except ImportError:
 import ledger  # noqa: E402
 import graph_tags  # noqa: E402
 import pay_band  # noqa: E402
+import shared_filter  # noqa: E402
 sys.path.insert(0, str(HERE))
 import skill_levels  # noqa: E402
 
@@ -65,7 +66,13 @@ NON_US_PHRASES = [
     "uae", "dubai", "singapore", "japan", "china", "korea", "taiwan", "philippines", "vietnam", "indonesia", "malaysia",
     "thailand", "australia", "new zealand", "emea", "apac", "latam", "europe", "london", "dublin", "bangalore",
     "bengaluru", "hyderabad", "pune", "mumbai", "delhi", "toronto", "vancouver", "montreal", "berlin", "paris",
-    "amsterdam", "warsaw", "sydney", "melbourne", "tokyo"]
+    "amsterdam", "warsaw", "sydney", "melbourne", "tokyo", "hong kong", "munich", "zurich", "stockholm", "copenhagen",
+    "oslo", "helsinki", "barcelona", "madrid", "lisbon", "prague", "budapest", "bucharest", "krakow", "vienna",
+    "tel aviv", "seoul", "shanghai", "beijing", "shenzhen", "manila", "auckland", "cape town", "lagos", "nairobi",
+    "sao paulo", "são paulo", "buenos aires", "bogota", "bogotá", "medellin", "santiago", "mexico city", "cdmx",
+    "guadalajara", "chennai", "noida", "gurgaon", "gurugram", "ottawa", "calgary", "edinburgh", "manchester",
+    "cambridge, uk", "estonia", "latvia", "lithuania", "luxembourg", "cyprus", "malta", "pakistan", "bangladesh",
+    "sri lanka", "costa rica", "uruguay", "paraguay", "ecuador", "guatemala"]
 NON_US_RE = re.compile(r"\b(" + "|".join(re.escape(p) for p in NON_US_PHRASES) + r")\b", re.I)
 
 
@@ -183,8 +190,8 @@ def parse_band(text):
     return (int(min(nums)), int(max(nums))) if nums else None
 
 
-def title_dropped(title, drops):
-    return any(re.search(r"(?<![A-Za-z0-9])" + re.escape(d) + r"(?![A-Za-z0-9])", title, re.I) for d in drops)
+def title_dropped(title, drops, soft=()):
+    return shared_filter.title_dropped(title, drops, soft)
 
 
 def auto_read(fm, text, cfg):
@@ -197,7 +204,7 @@ def auto_read(fm, text, cfg):
     allowed = [c.upper() for c in (s.get("locations") or {}).get("countries", ["US"])]
     if country == "other" and "US" in allowed and len(allowed) == 1:
         gates.append("gate:non_us")
-    if title_dropped(fm.get("title", ""), drops):
+    if title_dropped(fm.get("title", ""), drops, shared_filter.soft_drops(s)):
         gates.append("gate:title_dropped")
     body = fm.get("title", "") + "\n" + text
     for kw in (s.get("keywords") or {}).get("exclude") or []:

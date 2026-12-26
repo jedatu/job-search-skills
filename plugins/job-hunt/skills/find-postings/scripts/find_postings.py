@@ -17,11 +17,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import lib  # noqa: E402
 import shared_filter  # noqa: E402
-from portals import ats_feeds, jsearch, jobspipe  # noqa: E402
+from portals import ats_feeds, jsearch, jobspipe, sweep  # noqa: E402
 
 CODE_PORTALS = {
     "greenhouse": ats_feeds, "lever": ats_feeds, "ashby": ats_feeds,
-    "jsearch": jsearch, "jobspipe": jobspipe,
+    "jsearch": jsearch, "jobspipe": jobspipe, "sweep": sweep,
 }
 
 
@@ -69,12 +69,17 @@ def main():
 
     today = dt.date.fromisoformat(a.today) if a.today else None
     run_id = uuid.uuid4().hex[:8]
-    ctx, lines, kept_all, failed = {}, [], [], 0
+    ctx, lines, kept_all, failed = {"vault": a.vault, "portals_cfg": portals_cfg, "today": today}, [], [], 0
     for n in names:
         for q, found, pages, stop, err in CODE_PORTALS[n].run(n, searches, portal_cfg(portals_cfg, n), ctx):
             kept, dropped = shared_filter.apply(found, searches, today)
             kept_all += kept
             extra = {"kept": len(kept), "dropped": dropped}
+            if n == "sweep":  # the portal filtered already; report its own counts
+                st = ctx["sweep_stats"][q.split(":", 1)[1]]
+                extra = {"kept": len(kept), "dropped": st["dropped"],
+                         **{k: st[k] for k in ("boards", "ok", "dead", "blocked", "errors", "jobs")},
+                         **({"excluded": st["excluded"]} if st.get("excluded") else {})}
             if err:
                 extra["error"] = err
                 failed += 1

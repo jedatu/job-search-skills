@@ -29,7 +29,7 @@ DIRS = [
 REQUIRED = ["applicant.md", "career-narrative.md", "criteria.yaml", "searches.yaml",
             "portals.yaml", "skills.yaml", "resume-em.md", "bullet-bank.md", "summary-bank.md"]
 OPTIONAL = ["resume-ic.md", "career-index.md", "companies.yaml", "application-answers.md", "coaching-notes.md", "ranking-rubric.md"]
-PORTALS = {"greenhouse", "lever", "ashby", "ats_search", "aggregator", "indeed_connector"}
+PORTALS = {"greenhouse", "lever", "ashby", "sweep", "ats_search", "aggregator", "indeed_connector"}
 PROVIDERS = {"jsearch", "jobspipe"}
 TODO = re.compile(r"\bTODO\b")
 CONTACT = ["Name", "Email for applications", "Phone"]
@@ -151,6 +151,8 @@ def check_searches(d, r):
         r.err("profile/searches.yaml: tracks is empty")
     else:
         for name, t in tracks.items():
+            if isinstance(t, dict) and not isinstance(t.get("titles_drop_soft", []), list):
+                r.err(f"profile/searches.yaml: track {name} titles_drop_soft must be a list")
             keep = t.get("titles_keep") if isinstance(t, dict) else None
             if not keep or not isinstance(keep, list):
                 r.err(f"profile/searches.yaml: track {name} has no titles_keep")
@@ -180,7 +182,13 @@ def check_portals(d, r):
     if ag.get("enabled") and ag.get("provider") not in PROVIDERS:
         r.err("profile/portals.yaml: aggregator.provider must be jsearch or jobspipe")
     ats = [ports.get(n) or {} for n in ("greenhouse", "lever", "ashby")]
-    if not any(p.get("enabled") and p.get("boards") for p in ats) and not (ports.get("ats_search") or {}).get("enabled"):
+    sw = ports.get("sweep") or {}
+    if not isinstance(sw.get("exclude_companies", []), list):
+        r.err("profile/portals.yaml: sweep.exclude_companies must be a list")
+    if sw.get("relocation", "keep") not in ("keep", "preferred_only"):
+        r.err("profile/portals.yaml: sweep.relocation must be keep or preferred_only")
+    if (not any(p.get("enabled") and p.get("boards") for p in ats) and not (ports.get("ats_search") or {}).get("enabled")
+            and not sw.get("enabled")):
         r.warn("profile/portals.yaml: no ATS board and no ATS search; find-postings will find nothing")
 
 

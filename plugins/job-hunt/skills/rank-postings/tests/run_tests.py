@@ -371,6 +371,37 @@ class T(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("criteria.yaml", r.stderr)
 
+    # --- prefilter --------------------------------------------------------------------------------
+    def test_prefilter_uses_ranking_rules(self):
+        import prefilter
+        crit = self.vault / "profile/criteria.yaml"
+        crit.write_text(crit.read_text().replace("scoring_overrides: {}", "scoring_overrides: {pay: {floor: 130000}}"))
+        cfg = prefilter.config(self.vault)
+        ck = lambda **k: prefilter.check(P(1, **k), cfg)
+        self.assertEqual(ck(), (None, ["pay:unknown"]))
+        self.assertEqual(ck(location="Toronto, Canada")[0], "gate:non_us")
+        self.assertEqual(ck(title="Sales Engineer")[0], "gate:title_dropped")
+        self.assertEqual(ck(text="Needs an active Clearance.")[0], "gate:keyword")
+        self.assertEqual(ck(salary="$90,000 - $120,000")[0], "excl:pay")
+        self.assertEqual(ck(salary="$120,000 - $160,000"), (None, []))  # straddles the floor: a flag in ranking, kept
+        self.assertEqual(ck(title="Staff Engineer, Rust")[0], "excl:core:rust")
+        self.assertEqual(ck(title="Staff Engineer, Kubernetes")[0], "excl:core:kubernetes")  # platform at some
+        self.assertEqual(ck(title="Staff TypeScript Engineer")[0], "skills:core_some:typescript")  # capped at 59
+        self.assertIsNone(ck(title="Staff Engineer (Rust or Go)")[0])  # a strong one is accepted
+        self.assertIsNone(ck(title="Staff Engineer, Kotlin Platform", company="Kotlin Labs")[0])  # the company's product
+        self.assertIsNone(ck(title="Staff Engineer, golang")[0])
+        self.assertEqual(ck(location="Seattle, WA")[1], ["pay:unknown"])  # relocation is a penalty, not a drop
+        self.assertEqual(prefilter.check(P(1, location="Seattle, WA"), cfg, "preferred_only")[0], "loc:relocation")
+        self.assertIsNone(prefilter.check(P(1, location="Remote, US"), cfg, "preferred_only")[0])
+        cfg["shortlist_min"] = 90
+        self.assertEqual(ck(location="Seattle, WA")[0], "ceiling")  # 100 - 15 cannot reach 90
+
+    def test_prefilter_audit_runs(self):
+        r = subprocess.run([sys.executable, str(SKILL / "scripts" / "prefilter.py"), "audit", "--vault", str(self.vault)],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("audit:", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

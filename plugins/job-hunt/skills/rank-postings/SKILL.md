@@ -63,6 +63,10 @@ Postings ranked before this rule: `rank_postings.py retag --vault <vault> --inpu
 - The walk-away figure never appears in any file this skill writes.
 - Applicant decisions (`picked`, `passed`, `applied`) are never overwritten.
 
+## Prefilter
+
+`scripts/prefilter.py` is the cheap pass `find-postings` runs on the sweep before anything is ingested. It reads the same config and calls this script's own gate, location, pay and company functions, so a rule changed here changes the prefilter too. It drops a posting only when ranking would certainly keep it off the shortlist: a script gate, `excl:pay`, a title naming a technology that would be `excl:core` or capped by `skills:core_some`, or a ceiling under `shortlist_min` even with every dimension at 100. A posting with no band or an unclear location is kept. `prefilter.py audit --vault <vault>` replays it on every ranked note and lists any picked, applied or shortlist-scored posting it would have dropped; run it after changing a rule here or in `skills.yaml`.
+
 ## Checks
 
 - `queue` prints `queued 0` after a full apply.

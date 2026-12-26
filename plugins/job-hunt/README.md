@@ -14,7 +14,7 @@ sessions that clone this repo read the skills from `main` and need no install.
 
 | Skill | Status |
 |---|---|
-| `find-postings` | Built (0.1.0; 0.38.0 reads Greenhouse pay bands and writes `salary` from portal pay numbers) |
+| `find-postings` | Built (0.1.0; 0.38.0 reads Greenhouse pay bands and writes `salary` from portal pay numbers; 0.48.0 adds the sweep of every public Greenhouse, Ashby and Lever board with the ranking prefilter, board discovery from site search and Hacker News into `postings/boards.jsonl`, and a harvest step that fails when a site search was skipped) |
 | `ingest-postings` | Built (0.2.0; 0.9.1 lets a pasted posting omit its URL; 0.16.0 adds `--refresh-text` and the read-the-page rule for leads). Standard library only |
 | `rank-postings` | Built (0.3.1; 0.20.0 requires a reason on every ungated judgment; 0.21.0 adds the ranking rubric, Excluded postings, the one-line summary and the preferred-relocation discount; 0.38.0 reads the band from the posting text when `salary` is blank; 0.40.0 tags required, preferred and core technologies and derives gaps from `profile/skills.yaml`, with `retag` for older postings). Needs PyYAML. Reuses `find-postings` `pay_band.py` |
 | `note-leads` | Built (0.21.0, renamed from a person-named skill in 0.22.0). Standard library only. Runs on the applicant's Mac because it reads an Apple Note. Reuses `ingest-postings` helpers |
@@ -49,4 +49,5 @@ The rest are listed in the repo's `AGENTS.md` and are built in PRD order.
 | `JOBSPIPE_API_KEY` or `JOBSPIPE_API_TOKEN` | `portals/jobspipe.py` | `api.jobspipe.dev` |
 
 The public ATS feeds need these hosts on the allowlist and no key:
-`boards-api.greenhouse.io`, `api.lever.co`, `api.ashbyhq.com`.
+`boards-api.greenhouse.io`, `api.lever.co`, `api.ashbyhq.com`. Board discovery from Hacker News needs
+`hn.algolia.com`; refreshing the board directory needs `raw.githubusercontent.com`.

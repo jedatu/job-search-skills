@@ -9,6 +9,9 @@ portals:
   ashby:
     enabled: true
     boards: [initech-ai]
+  sweep:
+    enabled: true
+    exclude_companies: [Umbrella Corp]
   ats_search:
     enabled: true
   aggregator:
