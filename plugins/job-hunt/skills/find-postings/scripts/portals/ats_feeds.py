@@ -3,6 +3,8 @@
 Translation step: these feeds take no query. The portal's input is a list of company
 boards from profile/portals.yaml. Search criteria are applied by the shared filter.
 Hosts to allow: boards-api.greenhouse.io, api.lever.co, api.ashbyhq.com. No key."""
+import re
+
 import lib
 import pay_band
 
@@ -52,7 +54,7 @@ def _lever(board, ctx):
             out.append(lib.posting(
                 "lever", j.get("hostedUrl"), board, j.get("text"),
                 (j.get("descriptionPlain") or "") + "\n" + (j.get("additionalPlain") or ""),
-                location=c.get("location"), remote=(wt == "remote") if wt else None,
+                location=with_country(c.get("location"), j.get("country")), remote=(wt == "remote") if wt else None,
                 posted=j.get("createdAt"), pay_min=sr.get("min"), pay_max=sr.get("max")))
         if len(d) < PAGE:
             return out, pages, "no_more_pages"
@@ -64,13 +66,39 @@ def _ashby(board, ctx):
     d = lib.fetch_json(f"https://api.ashbyhq.com/posting-api/job-board/{board}?includeCompensation=true")
     out = []
     for j in d.get("jobs", []):
+        if j.get("isListed") is False:
+            continue
         comp = (j.get("compensation") or {}).get("compensationTierSummary")
         out.append(lib.posting(
             "ashby", j.get("jobUrl"), board, j.get("title"),
             j.get("descriptionPlain") or lib.strip_html(j.get("descriptionHtml")),
-            location=j.get("location"), remote=j.get("isRemote"), posted=j.get("publishedAt"),
+            location=with_country(j.get("location"), ((j.get("address") or {}).get("postalAddress") or {}).get("addressCountry")),
+            remote=j.get("isRemote"), posted=j.get("publishedAt"),
             salary=comp))
     return out, 1, "no_more_pages"
+
+
+ISO = {"US": "United States", "USA": "United States", "CA": "Canada", "GB": "United Kingdom", "UK": "United Kingdom",
+       "IE": "Ireland", "IN": "India", "DE": "Germany", "FR": "France", "ES": "Spain", "PT": "Portugal", "IT": "Italy",
+       "NL": "Netherlands", "PL": "Poland", "BR": "Brazil", "MX": "Mexico", "AR": "Argentina", "CO": "Colombia",
+       "AU": "Australia", "NZ": "New Zealand", "SG": "Singapore", "JP": "Japan", "IL": "Israel", "SE": "Sweden",
+       "CH": "Switzerland", "RO": "Romania", "UA": "Ukraine", "PH": "Philippines", "AE": "UAE"}
+
+
+def with_country(loc, country):
+    """Add the feed's country to the location text when the text does not already say it, so ranking can
+    tell a US remote job from one elsewhere."""
+    loc = loc or ""
+    c = (country or "").strip()
+    if len(c) <= 3:  # an ISO code: name it, or leave it out, since a code such as CA reads as a US state
+        c = ISO.get(c.upper(), "")
+    if not c or c.lower() in loc.lower() or (c == "United States" and _says_us(loc)):
+        return loc or None
+    return f"{loc}, {c}" if loc else c
+
+
+def _says_us(loc):
+    return bool(re.search(r"\b(usa|u\.s\.|us|united states)\b", loc, re.I))
 
 
 FETCHERS = {"greenhouse": _greenhouse, "lever": _lever, "ashby": _ashby}

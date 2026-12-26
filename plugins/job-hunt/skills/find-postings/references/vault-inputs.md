@@ -22,11 +22,22 @@ portals:
   greenhouse: {enabled: true, boards: [slug, ..]}
   lever:      {enabled: true, boards: [slug, ..]}
   ashby:      {enabled: true, boards: [slug, ..]}
+  sweep:      {enabled: true,                       # every public board in references/boards/
+               exclude_companies: [Name, ..],      # matched to the board slug and company name, any case or spacing
+               ats: [greenhouse, ashby, lever],    # optional, default all three
+               workers: 8}                         # optional, parallel requests
   ats_search: {enabled: true}
   aggregator: {enabled: true, provider: jsearch,   # or jobspipe
                max_requests: 20, max_pages: 2,     # jsearch
                max_results: 50, page_size: 25}     # jobspipe
   indeed_connector: {enabled: false}
+```
+
+`postings/boards.jsonl` (not in `profile/`) is append-only and written only by `boards.add`, called by
+`ats_search.py harvest --add` and `hn_hiring.py --add`:
+
+```json
+{"ats": "ashby", "board": "examplecorp", "source": "ats_search", "found": "2026-12-26"}
 ```
 
 `setup-profile` writes both files and validates them. Their

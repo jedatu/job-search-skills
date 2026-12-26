@@ -65,7 +65,13 @@ NON_US_PHRASES = [
     "uae", "dubai", "singapore", "japan", "china", "korea", "taiwan", "philippines", "vietnam", "indonesia", "malaysia",
     "thailand", "australia", "new zealand", "emea", "apac", "latam", "europe", "london", "dublin", "bangalore",
     "bengaluru", "hyderabad", "pune", "mumbai", "delhi", "toronto", "vancouver", "montreal", "berlin", "paris",
-    "amsterdam", "warsaw", "sydney", "melbourne", "tokyo"]
+    "amsterdam", "warsaw", "sydney", "melbourne", "tokyo", "hong kong", "munich", "zurich", "stockholm", "copenhagen",
+    "oslo", "helsinki", "barcelona", "madrid", "lisbon", "prague", "budapest", "bucharest", "krakow", "vienna",
+    "tel aviv", "seoul", "shanghai", "beijing", "shenzhen", "manila", "auckland", "cape town", "lagos", "nairobi",
+    "sao paulo", "são paulo", "buenos aires", "bogota", "bogotá", "medellin", "santiago", "mexico city", "cdmx",
+    "guadalajara", "chennai", "noida", "gurgaon", "gurugram", "ottawa", "calgary", "edinburgh", "manchester",
+    "cambridge, uk", "estonia", "latvia", "lithuania", "luxembourg", "cyprus", "malta", "pakistan", "bangladesh",
+    "sri lanka", "costa rica", "uruguay", "paraguay", "ecuador", "guatemala"]
 NON_US_RE = re.compile(r"\b(" + "|".join(re.escape(p) for p in NON_US_PHRASES) + r")\b", re.I)
 
 
