@@ -138,6 +138,21 @@ class T(unittest.TestCase):
                                  "https://jobs.lever.co/other/abc", "https://jobs.ashbyhq.com/initech-ai/x"], pc)
         self.assertEqual(new, {"greenhouse": ["newco"], "lever": ["other"]})
 
+    def test_title_drops_whole_words_and_soft(self):
+        td = shared_filter.title_dropped
+        self.assertFalse(td("Staff Engineer, Internal Tools", ["Intern"]))
+        self.assertTrue(td("Software Engineering Intern", ["Intern"]))
+        self.assertFalse(td("Salesforce Engineer", ["Sales"]))
+        self.assertTrue(td("Marketing Manager", [], ["Marketing"]))
+        self.assertFalse(td("Software Engineer Sr. Manager, Marketing Technology", [], ["Marketing"]))
+        self.assertFalse(td("Lead Solution Architect, Marketing Communications", ["Marketing"], ["marketing"]))
+        self.assertTrue(td("VP, Engineering", ["VP"], ["Marketing"]))
+        s = lib.load_yaml(self.vault, "profile/searches.yaml")
+        s["tracks"]["em"]["titles_drop_soft"] = ["Marketing"]
+        s["tracks"]["em"]["titles_keep"].append("Manager")
+        self.assertEqual(shared_filter.check(lib.posting("x", "u", "c", "Marketing Manager", "t"), s), "title:in_drop")
+        self.assertIsNone(shared_filter.check(lib.posting("x", "u", "c", "Engineering Manager, Marketing", "t"), s))
+
     # --- sweep, boards, enforced site search, Hacker News -------------------------------------------
     def boards_dir(self, gh=(), ashby=(), lever=()):
         d = self.tmp / "boards"

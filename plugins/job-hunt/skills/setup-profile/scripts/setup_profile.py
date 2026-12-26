@@ -151,6 +151,8 @@ def check_searches(d, r):
         r.err("profile/searches.yaml: tracks is empty")
     else:
         for name, t in tracks.items():
+            if isinstance(t, dict) and not isinstance(t.get("titles_drop_soft", []), list):
+                r.err(f"profile/searches.yaml: track {name} titles_drop_soft must be a list")
             keep = t.get("titles_keep") if isinstance(t, dict) else None
             if not keep or not isinstance(keep, list):
                 r.err(f"profile/searches.yaml: track {name} has no titles_keep")

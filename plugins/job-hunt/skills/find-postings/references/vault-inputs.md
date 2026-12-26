@@ -7,7 +7,9 @@ version: 1
 tracks:
   <name>:                       # e.g. em, ic
     titles_keep: [..]           # title must contain one of these (case-insensitive)
-    titles_drop: [..]
+    titles_drop: [..]           # whole words; drops the title
+    titles_drop_soft: [..]      # whole words; drops only a title with no engineering word
+                                # (engineer, engineering, software, developer, architect)
 locations: {remote: true, onsite: [city, ..], countries: [US]}
 keywords: {exclude: [..]}       # matched against the title only
 max_age_days: 14

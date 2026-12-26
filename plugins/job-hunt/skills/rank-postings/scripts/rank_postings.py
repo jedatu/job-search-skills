@@ -47,6 +47,7 @@ except ImportError:
 import ledger  # noqa: E402
 import graph_tags  # noqa: E402
 import pay_band  # noqa: E402
+import shared_filter  # noqa: E402
 sys.path.insert(0, str(HERE))
 import skill_levels  # noqa: E402
 
@@ -189,8 +190,8 @@ def parse_band(text):
     return (int(min(nums)), int(max(nums))) if nums else None
 
 
-def title_dropped(title, drops):
-    return any(re.search(r"(?<![A-Za-z0-9])" + re.escape(d) + r"(?![A-Za-z0-9])", title, re.I) for d in drops)
+def title_dropped(title, drops, soft=()):
+    return shared_filter.title_dropped(title, drops, soft)
 
 
 def auto_read(fm, text, cfg):
@@ -203,7 +204,7 @@ def auto_read(fm, text, cfg):
     allowed = [c.upper() for c in (s.get("locations") or {}).get("countries", ["US"])]
     if country == "other" and "US" in allowed and len(allowed) == 1:
         gates.append("gate:non_us")
-    if title_dropped(fm.get("title", ""), drops):
+    if title_dropped(fm.get("title", ""), drops, shared_filter.soft_drops(s)):
         gates.append("gate:title_dropped")
     body = fm.get("title", "") + "\n" + text
     for kw in (s.get("keywords") or {}).get("exclude") or []:
