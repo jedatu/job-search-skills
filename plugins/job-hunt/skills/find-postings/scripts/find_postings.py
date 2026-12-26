@@ -15,6 +15,7 @@ import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+import employer  # noqa: E402
 import lib  # noqa: E402
 import shared_filter  # noqa: E402
 from portals import ats_feeds, jsearch, jobspipe, sweep  # noqa: E402
@@ -50,6 +51,35 @@ def portal_cfg(portals_cfg, name):
     if name in ("jsearch", "jobspipe"):
         return {**(ps.get("aggregator") or {}), **(ps.get(name) or {})}
     return ps.get(name) or {}
+
+
+PRIOR_DAYS = 14
+
+
+def prior_postings(vault, today):
+    """Inbox and shortlist notes found in the last PRIOR_DAYS days, for the duplicate check."""
+    import re
+    out = []
+    since = (today or dt.date.today()) - dt.timedelta(days=PRIOR_DAYS)
+    for sub in ("inbox", "shortlist"):
+        for p in sorted((Path(vault) / "postings" / sub).glob("*.md")):
+            t = p.read_text()
+            m = re.match(r"---\n(.*?)\n---\n", t, re.S)
+            if not m:
+                continue
+            fm = {}
+            for line in m.group(1).splitlines():
+                k, _, v = line.partition(":")
+                v = v.strip()
+                try:
+                    fm[k] = json.loads(v) if v[:1] == '"' else v
+                except json.JSONDecodeError:
+                    fm[k] = v
+            d = lib.parse_date(fm.get("found"))
+            if d and d >= since:
+                out.append({"company": fm.get("company"), "title": fm.get("title"), "url": fm.get("url"),
+                            "text": t[m.end():]})
+    return out
 
 
 def main():
@@ -88,6 +118,10 @@ def main():
         for l in lines:
             l["credits_remaining"] = ctx["credits_remaining"].get(l["portal"])
 
+    before = len(kept_all)
+    kept_all, dup = employer.collapse(kept_all, prior_postings(a.vault, today))
+    lines.append(lib.report(run_id, "dedupe", "same job, recruiter reposts", 1, before, "no_more_pages",
+                            kept=len(kept_all), **dup))
     Path(a.out).write_text("".join(json.dumps(p, ensure_ascii=False) + "\n" for p in kept_all))
     if not a.dry_run:
         rp = Path(a.vault) / "postings" / "runs" / f"{dt.date.today():%Y-%m}.jsonl"
@@ -101,7 +135,9 @@ def main():
         by[l["portal"]][1] += l["kept"]
     print(f"run {run_id}: {len(lines)} queries, {len(kept_all)} postings kept -> {a.out}")
     for p, (r, k) in by.items():
-        print(f"  {p}: {r} found, {k} kept")
+        if p != "dedupe":
+            print(f"  {p}: {r} found, {k} kept")
+    print(f"  dedupe: {dup['collapsed']} near-identical roles folded into one, {dup['reposts']} recruiter reposts dropped")
     for l in lines:
         if l["stop_reason"] in ("blocked", "error"):
             print(f"  FAILED {l['portal']} {l['query']}: {l['stop_reason']} {l.get('error','')}", file=sys.stderr)

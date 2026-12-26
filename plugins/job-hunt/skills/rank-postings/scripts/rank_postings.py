@@ -48,6 +48,7 @@ import ledger  # noqa: E402
 import graph_tags  # noqa: E402
 import pay_band  # noqa: E402
 import shared_filter  # noqa: E402
+import employer  # noqa: E402
 sys.path.insert(0, str(HERE))
 import skill_levels  # noqa: E402
 
@@ -215,7 +216,8 @@ def auto_read(fm, text, cfg):
     if not band:  # salary blank but the posting text has a dollar range, as on older Greenhouse ingests
         b = pay_band.band_in_text(text)
         band, source = (b[:2], "text") if b else (None, None)
-    return {"company_type": company_type(fm.get("company", ""), cfg), "country": country, "work_mode": mode, "place": seg,
+    return {"company_type": company_type(fm.get("company", ""), cfg), "recruiter": employer.is_recruiter(fm.get("company", ""), text),
+            "country": country, "work_mode": mode, "place": seg,
             "band": band, "band_source": source, "gates": gates}
 
 
@@ -254,6 +256,8 @@ def adjustments(auto, j, cfg):
         codes.append("company:non_tech")
     elif auto["company_type"] == "unclassified" and cfg["company"]["non_tech_bonus"]:
         codes.append("company:unclassified")
+    if auto.get("recruiter"):
+        codes.append("company:recruiter")  # a flag: the employer is hidden; no points
     band = auto["band"]
     if j.get("salary_top"):
         band = (j.get("salary_bottom") or j["salary_top"], j["salary_top"])

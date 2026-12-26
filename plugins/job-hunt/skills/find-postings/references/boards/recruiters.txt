@@ -1,0 +1,6 @@
+# Recruiter and job-reposting boards that hide the real employer. One board slug or company name per line.
+# Postings from these are kept and marked company:recruiter by rank-postings; reposts of a job the
+# employer posts itself are dropped by employer.collapse.
+jobgether
+true-talent-solutions-partners
+pragmatike

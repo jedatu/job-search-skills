@@ -14,8 +14,8 @@ applicant's approval; this file only defines what it runs. The routine never sen
 
 ```
 Run the daily job search against the vault at <vault path>.
-1. Pull the vault. Use find-postings in its order: every ATS site search (all of them; the
-   harvest step fails when one is missing), the Hacker News boards, then the code portals with
+1. Pull the vault. Use find-postings in its order: every ATS site search, each with its
+   allowed_domains filter (all of them; the harvest step fails when one is missing), the Hacker News boards, then the code portals with
    the sweep. Show any blocked or error stop reasons and any query not run in the report.
 2. Hand the postings file to ingest-postings.
 3. Run rank-postings on everything the ingest wrote.

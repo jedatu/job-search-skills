@@ -54,10 +54,11 @@ def get(url):
 
 
 def read_source(repo, path, fmt):
+    """{slug: name or ""}."""
     text = get(RAW + repo + "/" + path)
     if fmt == "csv":
-        return [r["slug"] for r in csv.DictReader(io.StringIO(text)) if r.get("slug")]
-    return [l for l in text.splitlines() if l.strip() and not l.startswith("#")]
+        return {r["slug"]: (r.get("name") or "").strip() for r in csv.DictReader(io.StringIO(text)) if r.get("slug")}
+    return {l.strip(): "" for l in text.splitlines() if l.strip() and not l.startswith("#")}
 
 
 def alive(ats, slug):
@@ -79,11 +80,16 @@ def main():
     failed = False
     for ats, srcs in SOURCES.items():
         p = boards.DIR / f"{ats}.txt"
-        slugs = set(map(boards.norm, boards.directory(ats))) if p.is_file() else set()
+        names = {boards.norm(k): v for k, v in boards._read(ats).items()} if p.is_file() else {}
+        slugs = set(names)
         before = len(slugs)
         for repo, path, fmt in srcs:
             try:
-                got = {boards.norm(s) for s in read_source(repo, path, fmt)}
+                got = {}
+                for s, n in read_source(repo, path, fmt).items():
+                    got[boards.norm(s)] = n
+                    if n and not names.get(boards.norm(s)):
+                        names[boards.norm(s)] = n.replace("\t", " ")
             except Exception as e:  # noqa: BLE001
                 print(f"FAILED {ats} {repo}/{path}: {e}", file=sys.stderr)
                 failed = True
@@ -91,6 +97,8 @@ def main():
             slugs |= {s for s in got if boards.valid(s)}
         deny = denied(slugs)
         slugs -= deny
+        bad_names = denied({n.lower() for n in names.values() if n})
+        names = {s: n for s, n in names.items() if n.lower() not in bad_names}  # keep the board, drop the name
         dead = 0
         if a.verify:
             with cf.ThreadPoolExecutor(a.workers) as ex:
@@ -99,7 +107,7 @@ def main():
             slugs = {s for s, v in ok.items() if v}
         head = (f"# {ats} board slugs, public. Built {dt.date.today()} by refresh_boards.py from "
                 + ", ".join(f"github.com/{r}" for r, _, _ in srcs) + " (MIT).\n")
-        p.write_text(head + "".join(s + "\n" for s in sorted(slugs)))
+        p.write_text(head + "".join(s + ("\t" + names[s] if names.get(s) else "") + "\n" for s in sorted(slugs)))
         print(f"{ats}: {len(slugs)} boards (was {before}" + (f", {dead} dead dropped" if a.verify else "")
               + (f", {len(deny)} left out by the local denylist" if deny else "") + ")")
     if not DENYLIST.is_file():
