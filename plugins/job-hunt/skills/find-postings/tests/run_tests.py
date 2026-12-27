@@ -175,6 +175,8 @@ class T(unittest.TestCase):
             self.assertEqual(boards.name("ashby", "Acme-AI"), "Acme AI, Inc.")
             self.assertEqual(boards.name("ashby", "plain-co"), "Plain Co")
             self.assertEqual(boards.name("ashby", "scale%20army"), "Scale Army")
+            self.assertEqual(boards.name("ashby", "the%20zebra"), "The Zebra")
+            self.assertEqual(boards.name("ashby", "acme%26co"), "Acme&co")
         boards._NAMES.clear()
 
     def test_collapse_same_job_and_reposts(self):
@@ -187,7 +189,7 @@ class T(unittest.TestCase):
                 P(5, "Jobgether", "Principal Engineer Networking", "This position is listed on behalf of a partner company. Design cloud networking BGP EVPN at scale for our platform teams."),
                 P(6, "Jobgether", "Engineering Manager", "This position is listed on behalf of a partner company. Something unrelated entirely here.")]
         kept, st = employer.collapse(rows, [])
-        self.assertEqual(st, {"collapsed": 1, "reposts": 1})
+        self.assertEqual(st, {"collapsed": 1, "reposts": 1, "relists": 0})
         self.assertEqual([k["url"][-1] for k in kept], ["1", "3", "4", "6"])
         self.assertIn("Also posted as:\n- Engineering Manager - Email App: https://x/2", kept[0]["text"])
         self.assertTrue(employer.is_recruiter("Jobgether"))
@@ -198,6 +200,14 @@ class T(unittest.TestCase):
         self.assertEqual((kept, st["collapsed"]), ([], 1))
         kept, st = employer.collapse([rows[0]], [rows[0]])
         self.assertEqual(len(kept), 1)
+        # a relist: same company, title, place and pay under a new link, lightly reworded
+        old = {**rows[0], "location": "Remote US", "salary": "$225K - $300K", "company": "true-talent%20partners"}
+        new = {**old, "url": "https://x/9", "company": "True Talent Partners", "text": body + " reworded lightly with new words"}
+        kept, st = employer.collapse([new], [old])
+        self.assertEqual((kept, st["relists"]), ([], 1))
+        for k, v in (("location", "Dublin, Ireland"), ("salary", ""), ("title", "Engineering Manager - Other")):
+            kept, st = employer.collapse([{**new, k: v}], [old])
+            self.assertEqual(len(kept), 1, k)
 
     # --- sweep, boards, enforced site search, Hacker News -------------------------------------------
     def boards_dir(self, gh=(), ashby=(), lever=()):

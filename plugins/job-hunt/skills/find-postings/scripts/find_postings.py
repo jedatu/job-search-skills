@@ -78,7 +78,7 @@ def prior_postings(vault, today):
             d = lib.parse_date(fm.get("found"))
             if d and d >= since:
                 out.append({"company": fm.get("company"), "title": fm.get("title"), "url": fm.get("url"),
-                            "text": t[m.end():]})
+                            "location": fm.get("location"), "salary": fm.get("salary"), "text": t[m.end():]})
     return out
 
 
@@ -120,7 +120,7 @@ def main():
 
     before = len(kept_all)
     kept_all, dup = employer.collapse(kept_all, prior_postings(a.vault, today))
-    lines.append(lib.report(run_id, "dedupe", "same job, recruiter reposts", 1, before, "no_more_pages",
+    lines.append(lib.report(run_id, "dedupe", "same job, recruiter reposts, relists", 1, before, "no_more_pages",
                             kept=len(kept_all), **dup))
     Path(a.out).write_text("".join(json.dumps(p, ensure_ascii=False) + "\n" for p in kept_all))
     if not a.dry_run:
@@ -137,7 +137,7 @@ def main():
     for p, (r, k) in by.items():
         if p != "dedupe":
             print(f"  {p}: {r} found, {k} kept")
-    print(f"  dedupe: {dup['collapsed']} near-identical roles folded into one, {dup['reposts']} recruiter reposts dropped")
+    print(f"  dedupe: {dup['collapsed']} near-identical roles folded into one, {dup['reposts']} recruiter reposts and {dup.get('relists', 0)} relists dropped")
     for l in lines:
         if l["stop_reason"] in ("blocked", "error"):
             print(f"  FAILED {l['portal']} {l['query']}: {l['stop_reason']} {l.get('error','')}", file=sys.stderr)

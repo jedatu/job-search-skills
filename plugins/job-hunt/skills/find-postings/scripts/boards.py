@@ -10,6 +10,7 @@ import json
 import os
 import re
 from pathlib import Path
+from urllib.parse import unquote
 
 ATS = ("greenhouse", "ashby", "lever")
 DIR = Path(os.environ.get("JOBHUNT_BOARDS_DIR") or Path(__file__).resolve().parent.parent / "references" / "boards")
@@ -68,7 +69,7 @@ def name(ats, slug):
     n = _NAMES[key].get(norm(slug))
     if n:
         return n
-    s = re.sub(r"%20|[-_.]+", " ", slug or "").strip()
+    s = re.sub(r"[-_.\s]+", " ", unquote(slug or "")).strip()
     return " ".join(w[:1].upper() + w[1:] for w in s.split()) or slug
 
 

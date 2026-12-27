@@ -8,22 +8,27 @@ collapse(postings, prior): one entry per job.
     the others' titles and links are listed under "Also posted as" at the end of its text.
   - A recruiter repost of a job the sweep already has from the employer is dropped: same title, and
     text overlap >= REPOST against that employer's posting.
+  - A relist of a job the vault already holds is dropped: same company, title, location and salary
+    as an inbox or shortlist note, a new link, and text overlap >= RELIST. Boards that take a job
+    down and post it again under a new link, often lightly reworded, would otherwise add it twice.
   prior: postings already in the vault (inbox and shortlist notes) to compare against; they are never
-  changed or returned. Returns (kept, {"collapsed": n, "reposts": n}).
+  changed or returned. Returns (kept, {"collapsed": n, "reposts": n, "relists": n}).
 Standard library only."""
 import re
 from pathlib import Path
+from urllib.parse import unquote
 
 LIST = Path(__file__).resolve().parent.parent / "references" / "boards" / "recruiters.txt"
 SAME_JOB = 0.9   # word overlap of two postings from one company that are the same job with another title
 REPOST = 0.35    # overlap of a recruiter's rewrite with the employer's own posting of the same title
+RELIST = 0.5     # overlap of a relisted job with the vault's note of the same company, title, place and pay
 CLIENT_RE = re.compile(
     r"\b((recruiting|hiring) on behalf of|on behalf of (a|an|our) (partner|client)( company)?|our (partner|client) is (looking|seeking|hiring)"
     r"|(partner|client) company, who manages all applications|confidential client)\b", re.I)
 
 
 def _compact(s):
-    return re.sub(r"[^a-z0-9]+", "", (s or "").lower())
+    return re.sub(r"[^a-z0-9]+", "", unquote(s or "").lower())
 
 
 _LISTED = None
@@ -58,8 +63,16 @@ def norm_title(t):
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]+", " ", (t or "").lower())).strip()
 
 
+def _same_listing(p, q):
+    """Same company, title, location and salary, different link."""
+    return (q.get("url") != p.get("url") and _compact(q.get("company")) == _compact(p.get("company"))
+            and norm_title(q.get("title")) == norm_title(p.get("title"))
+            and _compact(q.get("location")) == _compact(p.get("location"))
+            and _compact(q.get("salary")) == _compact(p.get("salary")))
+
+
 def collapse(postings, prior=()):
-    stats = {"collapsed": 0, "reposts": 0}
+    stats = {"collapsed": 0, "reposts": 0, "relists": 0}
     ws = [words(p.get("text")) for p in postings]
     pw = [(p, words(p.get("text"))) for p in prior]
     rec = [is_recruiter(p.get("company"), p.get("text")) for p in postings]
@@ -82,6 +95,9 @@ def collapse(postings, prior=()):
         if any(_compact(q.get("company")) == comp and q.get("url") != p.get("url") and overlap(ws[i], w) >= SAME_JOB
                for q, w in pw):
             stats["collapsed"] += 1  # the vault already has this job under another title
+            continue
+        if any(_same_listing(p, q) and overlap(ws[i], w) >= RELIST for q, w in pw):
+            stats["relists"] += 1  # the vault already has this job under an older link
             continue
         g = next((g for g in groups if g["company"] == comp and overlap(ws[i], g["words"]) >= SAME_JOB), None)
         if g:
