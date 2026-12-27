@@ -54,6 +54,8 @@ a{color:var(--acc)}.head{display:flex;justify-content:space-between;align-items:
 <section class="panel" role="tabpanel" id="panel-leads" aria-labelledby="tab-leads" hidden>
 <h2>Leads to pick</h2>
 <div class="mut" id="leadnote"></div>
+<div class="bar2"><input id="lq" type="search" placeholder="Search every column, for example python, remote or a company" aria-label="Search leads"></div>
+<div class="mut" id="lcount" hidden></div>
 <div class="tbl"><table id="leads"><thead><tr><th data-k="score" aria-sort="descending">Score</th><th data-k="company">Company</th><th data-k="title">Title</th><th class="age" data-k="posting_age">Posting age</th><th data-k="location">Location</th><th data-k="salary">Pay</th><th data-k="why">Why</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
 <div class="mut" id="legend">🌈 stretch · ✅ strong stack · 🧳 EM or IC role · 🎯 industry · 🏭 non-tech · 💰 💵 pay · ❌ gap · ? unknown · ⛔ ruled out. Hover any reason for its meaning.</div>
 
@@ -180,12 +182,18 @@ const fmax = Math.max(1, ...D.funnel.map(f => f.n));
 for (const f of D.funnel) $('funnel').append(el('div',{class:'frow'}, f.stage, el('div',{class:'bar'},el('i',{style:'width:'+Math.round(100*f.n/fmax)+'%'})), el('b',null,f.n)));
 
 const LN = D.leads;
-$('leadnote').textContent = LN.length ? LN.length + ' shortlisted postings with no decision, best score first. Click a column header to sort; click it again to reverse. Pick copies a request to paste into the Project chat; that starts the packet. Posting age counts from the employer\'s posting date; * means that date is unknown and it counts from the day found.' : 'No shortlisted postings waiting for a decision.';
+$('leadnote').textContent = LN.length ? LN.length + ' shortlisted postings with no decision, best score first. Type in the search box to show only leads that contain those words in any column. Click a column header to sort; click it again to reverse. Pick copies a request to paste into the Project chat; that starts the packet. Posting age counts from the employer\'s posting date; * means that date is unknown and it counts from the day found.' : 'No shortlisted postings waiting for a decision.';
 const leadWhy = x => x.reasons.map(reasonText).join(' ')+' '+(x.summary||'');
 let lsort = {k:'score', dir:-1};
+const leadText = x => [x.score,x.company,x.title,x.location,x.salary,x.summary,x.reasons.join(' '),leadWhy(x)].join(' ').toLowerCase();
+const LQ_KEY = 'jh-leads-q';
+try { $('lq').value = sessionStorage.getItem(LQ_KEY) || ''; } catch (e) {}
 function drawLeads(){
   const lt = document.querySelector('#leads tbody'); lt.replaceChildren();
-  for (const x of sortRows(LN, lsort, leadWhy)) {
+  const words = $('lq').value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const shown = LN.filter(x => { const t = leadText(x); return words.every(w => t.includes(w)); });
+  const lc = $('lcount'); lc.hidden = !words.length; lc.textContent = words.length ? shown.length + ' of ' + LN.length + ' leads match.' : '';
+  for (const x of sortRows(shown, lsort, leadWhy)) {
     const link = /^https:\/\//.test(x.url) ? el('a',{href:x.url,target:'_blank',rel:'noopener'},x.title) : x.title;
     lt.append(el('tr',null,el('td',null,el('b',null,x.score),null),el('td',null,x.company),el('td',null,link),el('td',{class:'age'},ageCell(x)),el('td',{class:'mut'},x.location),el('td',{class:'mut'},x.salary),
       el('td',{class:'why'},el('div',{class:'chips'},...reasonSpans(x.reasons,x.stretch,x.title)),x.summary?el('div',{class:'mut'},x.summary):null),
@@ -195,7 +203,8 @@ function drawLeads(){
   }
   markSort('#leads', lsort);
 }
-sortHeaders('#leads', () => lsort, v => { lsort = v; drawLeads(); }); drawLeads();
+sortHeaders('#leads', () => lsort, v => { lsort = v; drawLeads(); });
+$('lq').addEventListener('input', () => { try { sessionStorage.setItem(LQ_KEY, $('lq').value); } catch (e) {} drawLeads(); }); drawLeads();
 const EX = D.filtered, SC = D.counts.filtered_stages || {};
 $('exnote').textContent = EX.length ? EX.length + ' postings are not leads: ' + Object.entries(SC).map(([k,v])=>v+' '+k.toLowerCase()).join(', ') + '. Passed is your own decline. Closed is a posting no longer available. Gated was dropped by a rule before grading, so it has no score. Ruled out was graded, then failed a hard rule. Click a column header to sort. Reconsider copies a request to paste into the Project chat.' : 'Nothing filtered.';
 const xs = $('xstage'); xs.append(el('option',{value:''},'All stages'));
