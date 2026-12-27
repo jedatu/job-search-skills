@@ -72,6 +72,7 @@ class T(unittest.TestCase):
         self.assertIn("el('th',null,'Status'))),tb)", html)  # Applied by week tables carry a Status column
         for k in ("score", "company", "title", "posting_age", "location", "salary", "why"):  # every Leads column sorts
             self.assertIn(f'data-k="{k}"', html.split('id="leads"')[1].split("</thead>")[0])
+        self.assertIn('id="lq" type="search"', html.split('id="panel-leads"')[1].split('id="leads"')[0])  # Leads search box
 
     def test_missing_profile_fails(self):
         shutil.rmtree(self.vault / "profile")
