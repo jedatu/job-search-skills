@@ -2,10 +2,12 @@
 """ATS site search helper. The searches themselves are the agent's WebSearch tool.
 
   ats_search.py translate --vault V
-      print the site: queries as JSON (every one must be run)
+      print the searches as JSON: id, query and allowed_domains. Run every one with WebSearch,
+      passing query as the query and allowed_domains as its domain filter (site: in the query
+      text is ignored by the tool).
   ats_search.py harvest --vault V --results R [--add] [--dry-run] [--today YYYY-MM-DD]
-      R: JSON object {"<query>": ["result url", ...], ...} with one key per translated query, an
-      empty list for a query that found nothing. Writes one run report line per query to
+      R: JSON object {"<id>": ["result url", ...], ...} with one key per search id, an
+      empty list for a search that found nothing. Writes one run report line per query to
       postings/runs/. A query missing from R gets a report line with stop_reason error
       ("query not run") and the exit code is 2, so a run cannot skip searches quietly.
       Lists boards in the results that the sweep does not read yet; --add appends them to
@@ -60,7 +62,7 @@ def main():
         sys.exit(f"cannot read {a.results}: {e}")
     if not isinstance(res, dict):
         sys.exit("results must be a JSON object of query -> list of URLs")
-    planned = [q["query"] for q in ats_search.translate(searches)]
+    planned = [q["id"] for q in ats_search.translate(searches)]
     run_id = uuid.uuid4().hex[:8]
     lines, urls, missing = [], [], []
     for q in planned:

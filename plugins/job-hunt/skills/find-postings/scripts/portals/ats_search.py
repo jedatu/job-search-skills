@@ -18,7 +18,9 @@ BOARD_RE = {
 
 
 def translate(searches, max_titles=3):
-    """Return [{'site','query'}]: one per ATS site group and title."""
+    """Return [{'id','ats','query','allowed_domains'}]: one per ATS and title (and place).
+    The search tool ignores site: in the query text, so the ATS hosts go in allowed_domains, the
+    tool's domain filter; the query is the title and place only. id is unique and names the results."""
     loc = searches.get("locations") or {}
     where = ["remote"] if loc.get("remote") else []
     where += loc.get("onsite") or []
@@ -27,11 +29,10 @@ def translate(searches, max_titles=3):
         titles += (t.get("titles_keep") or [])[:max_titles]
     out = []
     for ats, hosts in SITES.items():
-        site = " OR ".join(f"site:{h}" for h in hosts)
         for title in dict.fromkeys(titles):
             for w in where or [""]:
-                q = f'({site}) "{title}" {w}'.strip()
-                out.append({"ats": ats, "query": q})
+                q = f'"{title}" {w}'.strip()
+                out.append({"id": f"{ats}: {q}", "ats": ats, "query": q, "allowed_domains": list(hosts)})
     return out
 
 

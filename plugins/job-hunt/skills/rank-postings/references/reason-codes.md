@@ -37,4 +37,5 @@ Set by the script, never by the agent:
 | `override:<rule>` | Written by `rank_postings.py reinstate` in place of `excl:<rule>` after the applicant agreed to reconsider an Excluded posting |
 | `loc:relocation_preferred` | Relocation to a place in `location.preferred_places`, with its own smaller cost |
 | `pay:above_target`, `pay:at_threshold`, `pay:band_short` | Band top against `salary.target_ask` and `salary.threshold`; `band_short` has no penalty and is a signal only |
+| `company:recruiter` | Posted by a recruiter or reposting board that hides the employer (`find-postings/scripts/employer.py`: `references/boards/recruiters.txt` or "on behalf of a client" wording). A flag only; no points |
 | `company:non_tech`, `company:unclassified` | Company type from `profile/companies.yaml`; `non_tech` adds the bonus, `unclassified` adds nothing and is listed for research |

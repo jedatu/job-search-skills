@@ -38,9 +38,10 @@ class T(unittest.TestCase):
             for f in lib.REQUIRED:
                 self.assertTrue(x[f], f)
         runs = [json.loads(l) for f in (self.vault / "postings/runs").glob("*.jsonl") for l in f.read_text().splitlines()]
-        self.assertEqual(len(runs), 3)
+        self.assertEqual(len(runs), 4)  # three boards and the dedupe line
         self.assertTrue(all(x["stop_reason"] == "no_more_pages" for x in runs))
-        drops = {k for x in runs for k in x["dropped"]}
+        self.assertEqual(runs[-1]["portal"], "dedupe")
+        drops = {k for x in runs for k in x.get("dropped", {})}
         self.assertEqual(drops, {"title:not_in_keep", "age:too_old", "pay:band_short", "missing:url"})
         self.assertFalse((self.vault / "postings/inbox").exists())
         em = next(x for x in rows if x["title"] == "Engineering Manager, Platform")
@@ -131,7 +132,10 @@ class T(unittest.TestCase):
     def test_ats_search_translate_and_harvest(self):
         s = lib.load_yaml(self.vault, "profile/searches.yaml")
         qs = ats_search.translate(s)
-        self.assertTrue(any("site:job-boards.greenhouse.io" in q["query"] for q in qs))
+        self.assertTrue(all("site:" not in q["query"] for q in qs))
+        gh = next(q for q in qs if q["ats"] == "greenhouse")
+        self.assertEqual(gh["allowed_domains"], ["boards.greenhouse.io", "job-boards.greenhouse.io"])
+        self.assertEqual(len({q["id"] for q in qs}), len(qs))
         pc = lib.load_yaml(self.vault, "profile/portals.yaml")
         new = ats_search.harvest(["https://boards.greenhouse.io/acme-robotics/jobs/1",
                                  "https://job-boards.greenhouse.io/newco/jobs/9",
@@ -152,6 +156,58 @@ class T(unittest.TestCase):
         s["tracks"]["em"]["titles_keep"].append("Manager")
         self.assertEqual(shared_filter.check(lib.posting("x", "u", "c", "Marketing Manager", "t"), s), "title:in_drop")
         self.assertIsNone(shared_filter.check(lib.posting("x", "u", "c", "Engineering Manager, Marketing", "t"), s))
+
+    def test_lever_text_keeps_lists(self):
+        from portals import ats_feeds
+        j = {"descriptionPlain": "Intro.", "additionalPlain": "Benefits.",
+             "lists": [{"text": "Requirements", "content": "<li>8 years of Go</li><li>AWS</li>"}, {"text": "Empty", "content": ""}]}
+        self.assertEqual(ats_feeds.lever_text(j), "Intro.\n\nRequirements\n8 years of Go\nAWS\n\nBenefits.")
+        self.assertEqual(ats_feeds.lever_text({"lists": [{"text": "What you do", "content": "<li>Lead</li>"}]}), "What you do\nLead")
+
+    def test_board_names(self):
+        import boards
+        d = self.tmp / "b"
+        d.mkdir()
+        (d / "ashby.txt").write_text("# x\nacme-ai\tAcme AI, Inc.\nplain-co\n")
+        with mock.patch.object(boards, "DIR", d):
+            boards._NAMES.clear()
+            self.assertEqual(boards.directory("ashby"), ["acme-ai", "plain-co"])
+            self.assertEqual(boards.name("ashby", "Acme-AI"), "Acme AI, Inc.")
+            self.assertEqual(boards.name("ashby", "plain-co"), "Plain Co")
+            self.assertEqual(boards.name("ashby", "scale%20army"), "Scale Army")
+            self.assertEqual(boards.name("ashby", "the%20zebra"), "The Zebra")
+            self.assertEqual(boards.name("ashby", "acme%26co"), "Acme&co")
+        boards._NAMES.clear()
+
+    def test_collapse_same_job_and_reposts(self):
+        import employer
+        body = "Lead a team building payments software. " * 5 + "Go AWS Postgres Kafka hiring mentoring roadmap"
+        P = lambda n, c, t, text: {"source": "ashby", "url": f"https://x/{n}", "company": c, "title": t, "text": text}
+        rows = [P(1, "Doit", "Engineering Manager - Travel App", body), P(2, "Doit", "Engineering Manager - Email App", body + " email"),
+                P(3, "Doit", "Staff Engineer", "Write compilers in Rust for embedded targets, very different work entirely."),
+                P(4, "Vultr", "Principal Engineer Networking", "Design cloud networking BGP EVPN at scale for our platform teams."),
+                P(5, "Jobgether", "Principal Engineer Networking", "This position is listed on behalf of a partner company. Design cloud networking BGP EVPN at scale for our platform teams."),
+                P(6, "Jobgether", "Engineering Manager", "This position is listed on behalf of a partner company. Something unrelated entirely here.")]
+        kept, st = employer.collapse(rows, [])
+        self.assertEqual(st, {"collapsed": 1, "reposts": 1, "relists": 0})
+        self.assertEqual([k["url"][-1] for k in kept], ["1", "3", "4", "6"])
+        self.assertIn("Also posted as:\n- Engineering Manager - Email App: https://x/2", kept[0]["text"])
+        self.assertTrue(employer.is_recruiter("Jobgether"))
+        self.assertTrue(employer.is_recruiter("Acme Talent", "Pragmatike is recruiting on behalf of a fast-growing company"))
+        self.assertFalse(employer.is_recruiter("Vultr", rows[3]["text"]))
+        # the vault already holds the same job under another title; the same URL is not a duplicate
+        kept, st = employer.collapse([rows[1]], [rows[0]])
+        self.assertEqual((kept, st["collapsed"]), ([], 1))
+        kept, st = employer.collapse([rows[0]], [rows[0]])
+        self.assertEqual(len(kept), 1)
+        # a relist: same company, title, place and pay under a new link, lightly reworded
+        old = {**rows[0], "location": "Remote US", "salary": "$225K - $300K", "company": "true-talent%20partners"}
+        new = {**old, "url": "https://x/9", "company": "True Talent Partners", "text": body + " reworded lightly with new words"}
+        kept, st = employer.collapse([new], [old])
+        self.assertEqual((kept, st["relists"]), ([], 1))
+        for k, v in (("location", "Dublin, Ireland"), ("salary", ""), ("title", "Engineering Manager - Other")):
+            kept, st = employer.collapse([{**new, k: v}], [old])
+            self.assertEqual(len(kept), 1, k)
 
     # --- sweep, boards, enforced site search, Hacker News -------------------------------------------
     def boards_dir(self, gh=(), ashby=(), lever=()):
@@ -238,7 +294,7 @@ class T(unittest.TestCase):
 
     def test_ats_search_harvest_needs_every_query(self):
         d = self.boards_dir()
-        qs = [q["query"] for q in ats_search.translate(lib.load_yaml(self.vault, "profile/searches.yaml"))]
+        qs = [q["id"] for q in ats_search.translate(lib.load_yaml(self.vault, "profile/searches.yaml"))]
         res = {q: [] for q in qs[1:]}
         res[qs[1]] = ["https://jobs.ashbyhq.com/brandnew/1"]
         f = self.tmp / "res.json"

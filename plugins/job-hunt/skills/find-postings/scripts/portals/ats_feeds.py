@@ -5,6 +5,7 @@ boards from profile/portals.yaml. Search criteria are applied by the shared filt
 Hosts to allow: boards-api.greenhouse.io, api.lever.co, api.ashbyhq.com. No key."""
 import re
 
+import boards
 import lib
 import pay_band
 
@@ -42,6 +43,18 @@ def _greenhouse(board, ctx):
     return out, 1, "no_more_pages"
 
 
+def lever_text(j):
+    """The whole Lever posting: the description, then each list (responsibilities, requirements and the
+    like, which Lever keeps apart from the description) under its heading, then the closing text."""
+    parts = [j.get("descriptionPlain") or ""]
+    for lst in j.get("lists") or []:
+        body = lib.strip_html(lst.get("content"))
+        if body:
+            parts.append(f"{(lst.get('text') or '').strip()}\n{body}".strip())
+    parts.append(j.get("additionalPlain") or "")
+    return "\n\n".join(p.strip() for p in parts if p and p.strip())
+
+
 def _lever(board, ctx):
     out, skip, pages = [], 0, 0
     while pages < MAX_PAGES:
@@ -52,8 +65,7 @@ def _lever(board, ctx):
             sr = j.get("salaryRange") or {}
             wt = j.get("workplaceType")
             out.append(lib.posting(
-                "lever", j.get("hostedUrl"), board, j.get("text"),
-                (j.get("descriptionPlain") or "") + "\n" + (j.get("additionalPlain") or ""),
+                "lever", j.get("hostedUrl"), boards.name("lever", board), j.get("text"), lever_text(j),
                 location=with_country(c.get("location"), j.get("country")), remote=(wt == "remote") if wt else None,
                 posted=j.get("createdAt"), pay_min=sr.get("min"), pay_max=sr.get("max")))
         if len(d) < PAGE:
@@ -70,7 +82,7 @@ def _ashby(board, ctx):
             continue
         comp = (j.get("compensation") or {}).get("compensationTierSummary")
         out.append(lib.posting(
-            "ashby", j.get("jobUrl"), board, j.get("title"),
+            "ashby", j.get("jobUrl"), boards.name("ashby", board), j.get("title"),
             j.get("descriptionPlain") or lib.strip_html(j.get("descriptionHtml")),
             location=with_country(j.get("location"), ((j.get("address") or {}).get("postalAddress") or {}).get("addressCountry")),
             remote=j.get("isRemote"), posted=j.get("publishedAt"),

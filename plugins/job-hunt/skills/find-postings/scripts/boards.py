@@ -1,8 +1,8 @@
 """Company job boards for the sweep: the public directory in references/boards/, the boards the vault
 has discovered (postings/boards.jsonl) and the applicant's exclusions (profile/portals.yaml).
 
-Directory files: references/boards/<ats>.txt, one board slug per line, lowercase; lines starting
-with # are comments. Built by refresh_boards.py from public lists; see references/portals.md.
+Directory files: references/boards/<ats>.txt, one board per line: the slug, lowercase, then
+optionally a tab and the company's name. Lines starting with # are comments. Built by refresh_boards.py from public lists; see references/portals.md.
 Vault file: postings/boards.jsonl, append-only, one line per discovered board:
   {"ats": "ashby", "board": "pearlhealth", "source": "ats_search|hn|ledger", "found": "YYYY-MM-DD"}"""
 import datetime as dt
@@ -10,6 +10,7 @@ import json
 import os
 import re
 from pathlib import Path
+from urllib.parse import unquote
 
 ATS = ("greenhouse", "ashby", "lever")
 DIR = Path(os.environ.get("JOBHUNT_BOARDS_DIR") or Path(__file__).resolve().parent.parent / "references" / "boards")
@@ -37,11 +38,39 @@ def compact(name):
     return re.sub(r"[^a-z0-9]+", "", (name or "").lower())
 
 
-def directory(ats):
+_NAMES = {}
+
+
+def _read(ats):
     p = DIR / f"{ats}.txt"
     if not p.is_file():
         raise SystemExit(f"missing board directory: {p} (run refresh_boards.py)")
-    return [l.strip() for l in p.read_text().splitlines() if l.strip() and not l.startswith("#")]
+    out = {}
+    for l in p.read_text().splitlines():
+        if l.strip() and not l.startswith("#"):
+            slug, _, name = l.partition("\t")
+            out[slug.strip()] = name.strip()
+    return out
+
+
+def directory(ats):
+    return list(_read(ats))
+
+
+def name(ats, slug):
+    """The company's name for a board: the directory's name, else the slug made readable
+    ("trm-labs" -> "Trm Labs"). Never the bare slug."""
+    key = (str(DIR), ats)
+    if key not in _NAMES:
+        try:
+            _NAMES[key] = _read(ats)
+        except SystemExit:
+            _NAMES[key] = {}
+    n = _NAMES[key].get(norm(slug))
+    if n:
+        return n
+    s = re.sub(r"[-_.\s]+", " ", unquote(slug or "")).strip()
+    return " ".join(w[:1].upper() + w[1:] for w in s.split()) or slug
 
 
 def discovered(vault):
