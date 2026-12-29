@@ -114,7 +114,8 @@ async function copy(text){
     let ok=false;try{ok=document.execCommand('copy');}catch(_){}ta.remove();toast(ok?'Copied. Paste it into the Project chat.':'Copy failed. Request: '+text);}
 }
 // A button that acts in the Mac app and copies a request on the web page.
-function actBtn(label,fallback,spec){return el('button',{'data-act':'1',on:{click:()=>APP&&spec?APP.act(spec):copy(fallback)}},label);}
+// spec may be a function, called at the click, so a date in it is the day of the click, not the day the page was built.
+function actBtn(label,fallback,spec){return el('button',{'data-act':'1',on:{click:()=>APP&&spec?APP.act(typeof spec==='function'?spec():spec):copy(fallback)}},label);}
 // Reasons, compressed: positives are an icon alone (the meaning is in the hover), pay icons keep the amount,
 // gaps are a red ❌ and a short word, unknowns are gray "word?", rule-outs are ⛔ and a word. Icons come first.
 let LBL={target:'target',threshold:'threshold',places:'preferred place',cap:59};
@@ -220,12 +221,13 @@ function discardBtn(x){
   return actBtn('Discard','Discard the packet for applications/'+x.folder+': I am not applying.',{title:'Discard the '+x.company+' packet',script:'track-application/scripts/track_application.py',args:['discard','--app',x.folder],paths:['postings','applications/'+x.folder],message:'applications: discard '+x.folder});
 }
 // The done action for each kind of to-do. In the Mac app it changes the vault; on the web page it copies a request.
+// Every date is taken at the click in local time (todayStr runs inside the click), never when the page was built.
 function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function upd(x,title,args,message){return {title:x.company+' '+title,script:'track-application/scripts/track_application.py',args:['update','--app',x.folder,'--date',todayStr(),...args],paths:['postings','applications/'+x.folder],message:'applications: '+x.folder+' '+message};}
 function todoBtn(x){
   const at='applications/'+x.folder, b=(label,fallback,spec)=>el('span',null,actBtn(label,fallback,spec),' ');
-  if (x.kind==='send') return b('Sent','Mark the application in '+at+' as applied today: I submitted it.',upd(x,'sent',['--status','applied'],'applied'));
-  if (x.kind==='packet' && /^draft/.test(x.note)) return b('Mark ready','Run the ready checks for the packet in '+at+'.',{title:x.company+' ready checks',script:'track-application/scripts/track_application.py',args:['ready','--app',x.folder,'--date',todayStr()],paths:['postings','applications/'+x.folder],message:'applications: '+x.folder+' ready'});
+  if (x.kind==='send') return b('Sent','Mark the application in '+at+' as applied today: I submitted it.',()=>upd(x,'sent',['--status','applied'],'applied'));
+  if (x.kind==='packet' && /^draft/.test(x.note)) return b('Mark ready','Run the ready checks for the packet in '+at+'.',()=>({title:x.company+' ready checks',script:'track-application/scripts/track_application.py',args:['ready','--app',x.folder,'--date',todayStr()],paths:['postings','applications/'+x.folder],message:'applications: '+x.folder+' ready'}));
   if (x.kind==='prep') return stepBtn(x,'Interview done','Record that the interview for '+at+' has happened.','interview');
   if (x.kind==='due') return stepBtn(x,'Done','Mark the next step for '+at+' done.',true);
   if (x.kind==='nonext') return stepBtn(x,'Set next step','Set the next step for '+at+'.',false);

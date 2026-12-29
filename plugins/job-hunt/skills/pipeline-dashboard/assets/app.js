@@ -69,7 +69,11 @@ function wrapView(w){
 }
 
 function makeApp(desktop){
-  let home=null, busy=false, rendered=false;
+  let home=null, busy=false, rendered=false, builtDay=null;
+  // Left open past midnight, the Today tab still counts the day it was built. On coming back to the window on a
+  // new day, rebuild, so "sent today", to-dos and posting ages are for the new day.
+  const rollover=()=>{if(!document.hidden&&rendered&&!busy&&builtDay&&localDate()!==builtDay)location.reload();};
+  document.addEventListener('visibilitychange',rollover); window.addEventListener('focus',rollover);
   // Programs the app starts can read and write files inside ~/Documents but cannot use a folder there as
   // their working folder (getcwd fails, and git stops). So every command runs from the home folder, and git
   // reaches the vault through --git-dir and --work-tree. Automatic gc is off: it would start a git there.
@@ -104,7 +108,7 @@ function makeApp(desktop){
       r=await sh(`${p.git} fetch -q && ${p.git} merge --ff-only -q '@{u}'`,home);
       if(r.code!==0) notes.push('Vault not pulled, so this shows the copy on this Mac: '+(r.stderr||r.stdout).trim());
       const out=(await desktop.os.tmpdir())+'/job-hunt-app';
-      r=await sh(`${sq(p.py)} ${sq(script(p,'pipeline-dashboard/scripts/pipeline_dashboard.py'))} build --vault ${sq(p.vault)} --out ${sq(out+'/dash.html')} --json ${sq(out+'/dash.json')} --today ${localDate()}`,home);
+      r=await sh(`${sq(p.py)} ${sq(script(p,'pipeline-dashboard/scripts/pipeline_dashboard.py'))} build --vault ${sq(p.vault)} --out ${sq(out+'/dash.html')} --json ${sq(out+'/dash.json')} --today ${builtDay=localDate()}`,home);
       if(r.code!==0) throw new Error('The dashboard build failed:\n'+(r.stderr||r.stdout).trim());
       const D=JSON.parse(await desktop.fs.readFile(out+'/dash.json','utf8'));
       $('appmsg').hidden=true; rendered=true;
