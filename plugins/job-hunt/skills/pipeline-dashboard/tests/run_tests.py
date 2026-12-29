@@ -233,6 +233,17 @@ class T(unittest.TestCase):
         f.write_text(f.read_text() + "- 2026-12-11 interview done\n")
         self.assertNotIn("prep", kinds())
 
+    def test_button_dates_taken_at_click(self):
+        # A date baked into a button when the page is built goes stale if the app stays open past midnight.
+        h = (SKILL / "assets/dashboard.html").read_text()
+        self.assertIn("typeof spec==='function'?spec():spec", h)
+        for line in h.splitlines():
+            if "todayStr()" in line and "function todayStr" not in line and "function upd" not in line:
+                self.assertRegex(line, r"\(\)=>|const go=", line[:120])
+        a = (SKILL / "assets/app.js").read_text()
+        self.assertIn("builtDay=localDate()", a)
+        self.assertIn("addEventListener('visibilitychange',rollover)", a)
+
     def test_web_page_has_no_app_code(self):
         r, out, _ = self.build()
         h = out.read_text()
