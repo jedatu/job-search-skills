@@ -13,7 +13,7 @@ All counts come from the vault. Nothing is stored between builds.
 | To-do: Send | Status `ready` with resume and letter present |
 | To-do: Prep interview | Status `screening` or `interviewing` without both `company-cheat-sheet.md` and `talking-points.md` |
 | To-do: Due | Open note whose `next_step_date` is today or earlier |
-| To-do: Set next step | Screening, interviewing or offer with no `next_step` |
+| To-do: Set next step | Screening, interviewing or offer with no `next_step`, unless the newest timeline line ends in `nothing next` |
 | Technologies asked for | Count of postings naming each technology in `technologies`, in notes still in `postings/inbox/` and `postings/shortlist/` (the live pool), with how many name it as core or preferred, and the applicant's level from `profile/skills.yaml`: strong, some, none, or not rated. Aliases fold into the `skills.yaml` name |
 | Certifications asked for | Count of `certifications` in the same notes; "in profile" means the name appears in the record's text |
 | In profile | The name appears as a whole word in `profile/` applicant, narrative, bases or banks. It means mentioned, not claimed: a narrative line saying a skill stays off the resume still counts. Treat it as a prompt to check |

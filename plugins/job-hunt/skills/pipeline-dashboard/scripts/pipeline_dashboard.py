@@ -81,6 +81,16 @@ def prepped_since(body, status_date):
     return any(not status_date or m.group(1) >= status_date for m in PREPPED.finditer(body))
 
 
+NOTHING_NEXT = "nothing next"
+
+
+def nothing_next(body):
+    """True when the newest timeline line says "nothing next": the applicant closed the last step and chose not to set
+    another. Any later line, such as a status change, ends it."""
+    lines = [l for l in body.splitlines() if re.match(r"^- \d{4}-\d{2}-\d{2} ", l)]
+    return bool(lines) and lines[-1].rstrip().endswith(NOTHING_NEXT)
+
+
 def load_applications(vault, today):
     apps = []
     for f in sorted((vault / "applications").glob("*/*/application.md")):
@@ -105,6 +115,7 @@ def load_applications(vault, today):
             "has_resume": (folder / "resume.md").is_file(), "has_letter": (folder / "cover-letter.md").is_file(),
             "has_prep": ((folder / "company-cheat-sheet.md").is_file() and (folder / "talking-points.md").is_file())
                         or prepped_since(body, fm_get(fm, "status_date")),
+            "nothing_next": nothing_next(body),
         })
     return apps
 
@@ -372,7 +383,7 @@ def build(vault, today):
             if nd and nd <= today:
                 todos.append({"kind": "due", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "age_found": age_found(a), "url": a["url"],
                               "note": f"next step due {a['next_step_date']}: {a['next_step']}", "next_step": a["next_step"]})
-            elif not a["next_step"] and a["status"] in ("screening", "interviewing", "offer"):
+            elif not a["next_step"] and not a["nothing_next"] and a["status"] in ("screening", "interviewing", "offer"):
                 todos.append({"kind": "nonext", "folder": a["folder"], "company": a["company"], "role": a["role"], "posting_age": age(a), "age_found": age_found(a), "url": a["url"], "note": "no next step recorded"})
 
     todos.sort(key=lambda t: (t["posting_age"] is None, t["posting_age"] or 0, t["company"]))

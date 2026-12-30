@@ -48,6 +48,8 @@ Each to-do has a done button. In the Mac app it changes the vault; on the web pa
 - Due: **Done**, `update --event "done: <next step>" --clear-next-step`, with an optional new next step and date.
 - Set next step: **Set next step**, `update --next-step <text> [--next-step-date D]`.
 
+The banner these three open has two ways out: **Save next step** sets the typed step, and **Nothing next** sets none. Nothing next ends the timeline line with `nothing next`, for example `update --event "done: <next step>, nothing next" --clear-next-step`, or `--event "nothing next"` from Set next step. While the newest timeline line ends in `nothing next`, the application gets no Set next step to-do; any later line, such as a status change, brings it back. On the web page, a request that names no new next step is handled the same way.
+
 Ready to-dos also have a Discard button.
 
 Each application row has two buttons, research a follow-up and prep for an interview. A published page cannot start Project work, so the buttons copy a ready-made request to paste into the Project chat. Why, and the one other route, is in `references/button-options.md`.
