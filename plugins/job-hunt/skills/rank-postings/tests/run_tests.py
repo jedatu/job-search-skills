@@ -333,6 +333,18 @@ class T(unittest.TestCase):
                     self.assertFalse([c for c in led["reasons"] if c.startswith(("risk:", "excl:"))])
                 self.assertEqual(bool(list((self.vault / "postings/shortlist").glob("*.md"))), short)
 
+    def test_duties_ok_when_few_years_stated(self):
+        for extra, excluded in (({"manages_managers": "duties", "mgmt_years": 3}, False),
+                                ({"manages_managers": "duties", "mgmt_years": 0}, True),
+                                ({"manages_managers": "duties", "mgmt_years": 4}, True),
+                                ({"manages_managers": "required", "mgmt_years": 2}, True)):
+            with self.subTest(extra=extra):
+                self.setUp()
+                self.set_overrides("{screen: {managers_excluded: duties, duties_ok_up_to_years: 3}}")
+                k, r = self.one(**extra)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual("excl:manages_managers" in self.ledger(k)["reasons"], excluded)
+
     def test_screen_required_only_and_bad_values(self):
         self.set_overrides("{screen: {managers_excluded: required}}")
         k, r = self.one(manages_managers="duties")
