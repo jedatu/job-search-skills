@@ -60,7 +60,13 @@ class T(unittest.TestCase):
         self.assertIn("at least one code", r.stderr + r.stdout)
         self.assertEqual(self.ledger(j["key"])["criteria_v"], None)
         r = self.apply([{"key": j["key"], "gates": ["gate:out_of_scope"]}])
+        self.assertEqual(r.returncode, 2)  # a gate the agent sets needs its reason in plain words
+        self.assertIn("summary is required for a gate", r.stderr + r.stdout)
+        r = self.apply([{"key": j["key"], "gates": ["gate:out_of_scope"], "summary": "Not software: mining engineering, needs a PE license."}])
         self.assertEqual(r.returncode, 0, r.stderr)
+        note = next((self.vault / "postings" / "inbox").glob("*.md")).read_text()
+        self.assertIn('summary: "Not software: mining engineering, needs a PE license."', note)
+        self.assertEqual(self.ledger(j["key"])["score"], None)
 
     def test_summary_required_and_limited(self):
         self.ingest([P(1)])

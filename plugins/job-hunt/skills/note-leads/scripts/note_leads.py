@@ -24,6 +24,10 @@ against the vault ledger and clears links once their postings are ingested. macO
       Any text in the cell beyond the status, such as a typed note, is kept after the new status.
       An Applied cell is never downgraded, and a row the vault says nothing about is left alone. Writes only
       when a cell changed, after the same backup and changed-note check as process. --dry-run prints changes.
+  note_leads.py reasons --vault V [--dry-run] [--note NAME | --html FILE --out FILE] [--backup-dir D]
+      Backfill for rows added before Excluded rows carried a reason: fills the empty Summary cell of each row ranked
+      Excluded with the posting's summary, else its reason codes in plain words. Never changes a cell that has
+      text, the Status cell or any other cell. Same backup and changed-note check as process. --dry-run prints it.
   note_leads.py reconcile --vault V [--note NAME | --html FILE]
       Read only. Lists rows of the old PROCESSED table whose link is not in the ledger.
 """
@@ -210,6 +214,51 @@ def rank_text(led, expired):
     return f"{int(sc)} " + next(n for lo, n in BANDS if sc >= lo)
 
 
+REASONS = {  # plain words for an Excluded row with no written summary; applicant values never go here
+    "gate:clearance": "Needs a security clearance",
+    "gate:out_of_scope": "Outside the search's scope",
+    "gate:deal_breaker": "Hits a deal-breaker",
+    "gate:sponsorship_needed": "Work authorization does not fit",
+    "gate:non_us": "Based outside the US",
+    "gate:title_dropped": "Title is excluded by the search",
+    "gate:keyword": "Has an excluded keyword",
+    "excl:pay": "Pay band is under the floor",
+    "excl:mgmt_years": "Asks for more management years than the limit",
+    "excl:manages_managers": "Requires managing managers",
+    "excl:stack": "Main stack is ruled out",
+    "excl:language": "Needs a language not in the record",
+    "loc:relocation": "would need relocation",
+}
+
+
+def reason_text(reasons):
+    """'Needs a security clearance; would need relocation.' from gate:, excl: and relocation codes; '' when none apply."""
+    out = []
+    for r in reasons or []:
+        r = str(r)
+        if r.startswith("excl:core:"):
+            out.append(f"Main work is {r.split(':', 2)[2]}, below the level needed")
+        elif r in REASONS:
+            out.append(REASONS[r])
+    reloc = REASONS["loc:relocation"]
+    out = [x for x in dict.fromkeys(out) if x != reloc] + ([reloc] if reloc in out else [])
+    if out in ([], [reloc]):
+        return ""
+    text = "; ".join(x if i == 0 else x[0].lower() + x[1:] for i, x in enumerate(out))
+    return text + "."
+
+
+def summary_text(led, note):
+    """The row's summary: the posting's own summary, else for an Excluded or gated posting the reason in plain words."""
+    s = " ".join((note.get("summary") or "").split()[:30])
+    if s:
+        return s
+    reasons = note.get("reasons") or led.get("reasons") or []
+    if any(str(r).startswith(("excl:", "gate:")) for r in reasons):
+        return reason_text(reasons)
+    return ""
+
+
 def status_text(led, applied):
     if applied is not None and applied:
         return f"Applied {applied}"
@@ -314,11 +363,56 @@ def cmd_refresh(a):
     print(f"rows {len(rows) - 1}, status changes {changed}; backup {backups / (stamp + '-before.html')}")
 
 
+def cmd_reasons(a):
+    """Fills the empty Summary cell of each Excluded PROCESSED row with its reason. Touches no other cell."""
+    by_url = ledger_by_url(a.vault)
+    body = read_note(a)
+    pre, post = split(body)
+    rows = list(re.finditer(r"<tr>.*?</tr>", post, re.S))
+    if not rows:
+        sys.exit("PROCESSED has no table; stop and look at the note")
+    found = []
+    for r in rows[1:]:
+        us = re.findall(r'href="([^"]+)"', r.group())
+        cells = list(re.finditer(r"(<td[^>]*>)(.*?)(</td>)", r.group(), re.S))
+        text = [" ".join(html.unescape(re.sub(r"<[^>]+>", " ", c.group(2))).split()) for c in cells]
+        if not us or len(cells) < 6 or "Excluded" not in text[1] or text[5]:
+            continue
+        found.append((r, cells[5], html.unescape(us[0]), by_url.get(ledger.normalize_url(html.unescape(us[0])))))
+    notes, _ = vault_notes(a.vault, {led.get("key") for *_, led in found if led})
+    out, last, filled, unknown = [], 0, 0, 0
+    for r, c, url, led in found:
+        why = summary_text(led, notes.get(led.get("key"), {})) if led else ""
+        if not why:
+            unknown += 1
+            print(json.dumps({"url": url, "skipped": "no reason in the vault" if led else "not in the ledger"}))
+            continue
+        row = r.group()
+        row = row[:c.start()] + f"{c.group(1)}<div>{html.escape(why)}</div>\n{c.group(3)}" + row[c.end():]
+        print(json.dumps({"url": url, "summary": why}))
+        out.append(post[last:r.start()] + row)
+        last = r.end()
+        filled += 1
+    post = "".join(out) + post[last:]
+    msg = f"rows {len(rows) - 1}, Excluded with no summary {len(found)}, filled {filled}, left empty {unknown}"
+    if a.dry_run or not filled:
+        print(msg + (" (dry run, nothing written)" if a.dry_run and filled else ""))
+        return
+    backups = Path(a.backup_dir).expanduser()
+    backups.mkdir(parents=True, exist_ok=True)
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    (backups / f"{stamp}-before.html").write_text(body)
+    if read_note(a) != body:
+        sys.exit("note changed since it was read; nothing written, run again")
+    write_note(a, pre + MARK + post)
+    print(f"{msg}; backup {backups / (stamp + '-before.html')}")
+
+
 def build_row(led, note, applied, expired):
     e = html.escape
     url = note.get("url") or led.get("url") or ""
     company, title = note.get("company") or led.get("company") or "", note.get("title") or led.get("title") or ""
-    summary = " ".join((note.get("summary") or "").split()[:30])
+    summary = summary_text(led, note)
     status = e(status_text(led, applied))
     if status.startswith("Applied"):
         status = f"<b>{status}</b>"
@@ -415,7 +509,7 @@ def cmd_reconcile(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("check", "seen", "clear", "process", "refresh", "reconcile"):
+    for name in ("check", "seen", "clear", "process", "refresh", "reasons", "reconcile"):
         s = sub.add_parser(name)
         s.add_argument("--vault", required=True)
         if name != "seen":
@@ -430,15 +524,15 @@ def main():
             s.add_argument("--expired")
         if name == "clear":
             s.add_argument("--frag", required=True)
-        if name == "refresh":
+        if name in ("refresh", "reasons"):
             s.add_argument("--dry-run", action="store_true")
-        if name in ("clear", "process", "refresh"):
+        if name in ("clear", "process", "refresh", "reasons"):
             s.add_argument("--out")
             s.add_argument("--backup-dir", default="~/.job-hunt/note-backups")
     a = ap.parse_args()
-    if a.cmd in ("clear", "process", "refresh") and a.html and not a.out and not getattr(a, "dry_run", False):
+    if a.cmd in ("clear", "process", "refresh", "reasons") and a.html and not a.out and not getattr(a, "dry_run", False):
         sys.exit(f"--html needs --out for {a.cmd}")
-    {"check": cmd_check, "seen": cmd_seen, "clear": cmd_clear, "process": cmd_process, "refresh": cmd_refresh, "reconcile": cmd_reconcile}[a.cmd](a)
+    {"check": cmd_check, "seen": cmd_seen, "clear": cmd_clear, "process": cmd_process, "refresh": cmd_refresh, "reasons": cmd_reasons, "reconcile": cmd_reconcile}[a.cmd](a)
 
 
 if __name__ == "__main__":

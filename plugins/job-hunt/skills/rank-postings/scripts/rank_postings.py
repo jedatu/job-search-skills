@@ -31,7 +31,8 @@ Judgment line: {"key":"..", "dims":{"technical":0-100,"experience":..,"alignment
   "any_of":[["Kafka","Flink"]] (optional: technologies the posting accepts one of),
   "mgmt_years":int, "mgmt_wording":"managing|leading", "manages_managers":"required|duties|either|no",
   "ai_shipped_required":bool (optional screen fields; see screen_result)}
-dims and summary may be omitted when gates is non-empty. summary is 30 words or fewer. An excl:<rule> code
+dims may be omitted when gates is non-empty. summary is 30 words or fewer; for a gated posting it is the reason
+in plain words from the posting ("Needs an active security clearance.", "Not software: mining engineering."). An excl:<rule> code
 (excl:stack, excl:language; the script adds excl:pay) keeps the score but marks the posting Excluded: it is
 never shortlisted and stays in postings/inbox/.
 technologies is every technology the posting names; preferred (nice to have) and core (the main work of the
@@ -351,12 +352,15 @@ def check_judgment(j):
         return "gates must start with gate:"
     if any(c.startswith("gate:") for c in reasons):
         return "gate codes belong in gates"
+    sm = j.get("summary")
+    if gates and (not isinstance(sm, str) or not sm.strip()):
+        return ('summary is required for a gate you set: the reason in plain words from the posting, such as '
+                '"Needs an active security clearance. On-site only." in 30 words or fewer')
+    if not gates and (not isinstance(sm, str) or not sm.strip()):
+        return 'summary is required for an ungated posting: "Location. FIT: a, b. GAP: c, d." in 30 words or fewer'
+    if len(sm.split()) > 30:
+        return f"summary is {len(sm.split())} words, limit 30"
     if not gates:
-        sm = j.get("summary")
-        if not isinstance(sm, str) or not sm.strip():
-            return 'summary is required for an ungated posting: "Location. FIT: a, b. GAP: c, d." in 30 words or fewer'
-        if len(sm.split()) > 30:
-            return f"summary is {len(sm.split())} words, limit 30"
         d = j.get("dims")
         if not isinstance(d, dict) or any(not isinstance(d.get(k), (int, float)) or not 0 <= d[k] <= 100 for k in DIMS):
             return "dims needs technical, experience, alignment, culture, each 0 to 100"
@@ -481,7 +485,7 @@ def cmd_apply(a):
             status = fm["status"]  # the applicant's decision stays
         upd = {"score": "" if score is None else score, "reasons": json.dumps(reasons), "stretch": str(bool(j.get("stretch"))).lower(),
                "certifications": json.dumps(j.get("certifications") or []), "criteria_v": cfg["_v"], "status": status, **tupd}
-        if not gates:
+        if j.get("summary"):  # a gated line carries the gate's reason in plain words; script-only gates may have none
             upd["summary"] = json.dumps(j["summary"].strip(), ensure_ascii=False)
         done.append((j["key"], fm, score, gates, reasons, path, dest, m, text, upd))
     if not a.dry_run:
