@@ -233,6 +233,24 @@ class T(unittest.TestCase):
         f.write_text(f.read_text() + "- 2026-12-11 interview done\n")
         self.assertNotIn("prep", kinds())
 
+    def test_nothing_next_clears_set_next_step(self):
+        f = next(iter(sorted(self.vault.glob("applications/*/*/application.md"))))
+        t = f.read_text()
+        t = re.sub(r"^status: .*$", "status: screening", t, count=1, flags=re.M)
+        t = re.sub(r"^status_date: .*$", "status_date: 2026-12-10", t, count=1, flags=re.M)
+        t = re.sub(r"^next_step:.*$", 'next_step: ""', t, count=1, flags=re.M)
+        t = re.sub(r"^next_step_date:.*$", "next_step_date:", t, count=1, flags=re.M)
+        f.write_text(t.rstrip("\n") + "\n- 2026-12-10 screening\n")
+        kinds = lambda: [x["kind"] for x in json.loads(self.build()[2].read_text())["todos"] if f.parent.name in x["folder"]]
+        self.assertIn("nonext", kinds())
+        f.write_text(f.read_text() + "- 2026-12-12 done: recruiter screen, nothing next\n")
+        self.assertNotIn("nonext", kinds())
+        f.write_text(f.read_text() + "- 2026-12-14 interviewing\n")  # a later line brings the to-do back
+        self.assertIn("nonext", kinds())
+        h = (SKILL / "assets/dashboard.html").read_text()
+        self.assertIn("'Nothing next'", h)
+        self.assertIn("'Save next step'", h)
+
     def test_button_dates_taken_at_click(self):
         # A date baked into a button when the page is built goes stale if the app stays open past midnight.
         h = (SKILL / "assets/dashboard.html").read_text()

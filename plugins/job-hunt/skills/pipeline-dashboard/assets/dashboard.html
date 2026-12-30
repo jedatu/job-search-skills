@@ -230,26 +230,29 @@ function todoBtn(x){
   const at='applications/'+x.folder, b=(label,fallback,spec)=>el('span',null,actBtn(label,fallback,spec),' ');
   if (x.kind==='send') return b('Sent','Mark the application in '+at+' as applied today: I submitted it.',()=>upd(x,'sent',['--status','applied'],'applied'));
   if (x.kind==='packet' && /^draft/.test(x.note)) return b('Mark ready','Run the ready checks for the packet in '+at+'.',()=>({title:x.company+' ready checks',script:'track-application/scripts/track_application.py',args:['ready','--app',x.folder,'--date',todayStr()],paths:['postings','applications/'+x.folder],message:'applications: '+x.folder+' ready'}));
-  if (x.kind==='prep') return stepBtn(x,'Interview done','Record that the interview for '+at+' has happened.','interview');
-  if (x.kind==='due') return stepBtn(x,'Done','Mark the next step for '+at+' done.',true);
+  if (x.kind==='prep') return stepBtn(x,'Interview done','Record that the interview for '+at+' has happened. If I name no new next step, log it as nothing next.','interview');
+  if (x.kind==='due') return stepBtn(x,'Done','Mark the next step for '+at+' done. If I name no new next step, log it as nothing next.',true);
   if (x.kind==='nonext') return stepBtn(x,'Set next step','Set the next step for '+at+'.',false);
   return null;
 }
-// Done on a due next step, or Set next step: asks for the new next step in the banner, then runs one update.
+// Done on a due next step, Interview done, or Set next step: a banner with two ways out. "Nothing next" closes the step
+// and sets none: the timeline line ends in "nothing next", which keeps the Set next step to-do away until anything else
+// is logged. "Save next step" also sets the typed next step. One update either way.
 // done: true marks the due next step done; 'interview' records that the interview happened; false only sets a next step.
 function stepBtn(x,label,fallback,done){
   return el('span',null,el('button',{'data-act':'1',on:{click:()=>{
     if(!APP) return copy(fallback);
     const t=el('input',{placeholder:'Next step, for example follow up with the recruiter','aria-label':'Next step',size:'40'}), dt=el('input',{type:'date','aria-label':'Next step date'});
-    const go=()=>{const args=[];
-      if(done==='interview') args.push('--event','interview done');
-      else if(done) args.push('--event','done: '+(x.next_step||'next step'),'--clear-next-step');
-      if(t.value.trim()){args.push('--next-step',t.value.trim());if(dt.value)args.push('--next-step-date',dt.value);}
-      else if(!done) return toast('Type the next step first.');
-      const what=done==='interview'?'interview done':done?'next step done':'next step set';
+    const what=done==='interview'?'interview done':done?'next step done':'next step set';
+    const ev=done==='interview'?'interview done':done?'done: '+(x.next_step||'next step'):'';
+    const nothing=()=>{const args=['--event',(ev?ev+', ':'')+'nothing next'];if(done&&done!=='interview')args.push('--clear-next-step');
+      APP.act(upd(x,done?what+', nothing next':'nothing next',args,done?what+', nothing next':'nothing next'));};
+    const save=()=>{if(!t.value.trim()) return toast('Type the next step, or choose Nothing next.');
+      const args=[];if(ev)args.push('--event',ev);if(done&&done!=='interview')args.push('--clear-next-step');
+      args.push('--next-step',t.value.trim());if(dt.value)args.push('--next-step-date',dt.value);
       APP.act(upd(x,what,args,what));};
-    banner((done==='interview'?'Record that the interview with ':done?'Mark "'+(x.next_step||'next step')+'" done for ':'Set the next step for ')+x.company+(done==='interview'?' happened':'')+'. '+(done?'Add the new next step if there is one.':''),'',
-      el('div',null,t,' ',dt),el('button',{on:{click:go}},done?'Save':'Set'),el('button',{on:{click:()=>{$('appmsg').hidden=true;}}},'Cancel'));
+    banner((done==='interview'?'Record that the interview with '+x.company+' happened. ':done?'Mark "'+(x.next_step||'next step')+'" done for '+x.company+'. ':'Set the next step for '+x.company+'. ')+'Type a next step and save it, or choose Nothing next if you are waiting or done.','',
+      el('div',null,t,' ',dt),el('button',{on:{click:save}},'Save next step'),el('button',{on:{click:nothing}},'Nothing next'),el('button',{on:{click:()=>{$('appmsg').hidden=true;}}},'Cancel'));
     t.focus();}}},label),' ');
 }
 function ageCell(x){if(x.posting_age==null)return '';const t=x.posting_age+(x.posting_age===1?' day':' days');return x.age_found?el('span',{title:'Posting date unknown: days since found'},t+'*'):t;}
