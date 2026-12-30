@@ -298,7 +298,8 @@ def screen_result(j, cfg):
     """(codes, penalty) from the stated minimums a screener checks as yes or no. Off unless the profile turns it on.
     mgmt_years above screen.mgmt_years_max -> excl:mgmt_years (or risk:mgmt_years for "leading teams" wording when
     screen.leading_years is risky); at or above screen.mgmt_years_risky -> risk:mgmt_years. manages_managers
-    "required" (and "duties" when screen.managers_excluded is duties) -> excl:manages_managers. ai_shipped_required
+    "required" (and "duties" when screen.managers_excluded is duties, unless the posting states a management minimum of
+    1 to screen.duties_ok_up_to_years years) -> excl:manages_managers. ai_shipped_required
     -> risk:ai_shipped when screen.ai_shipped_risky. Each risk: code takes screen.risky_penalty points off."""
     s = cfg["screen"]
     codes = []
@@ -309,6 +310,8 @@ def screen_result(j, cfg):
     elif s["mgmt_years_risky"] and yrs >= s["mgmt_years_risky"]:
         codes.append("risk:mgmt_years")
     mm = j.get("manages_managers") or "no"
+    if mm == "duties" and s["duties_ok_up_to_years"] and 0 < yrs <= s["duties_ok_up_to_years"]:
+        mm = "no"  # the posting asks only a few years managing, so managers in the duties are not a real bar
     if (s["managers_excluded"] == "required" and mm == "required") or (s["managers_excluded"] == "duties" and mm in ("required", "duties")):
         codes.append("excl:manages_managers")
     if s["ai_shipped_risky"] and j.get("ai_shipped_required"):

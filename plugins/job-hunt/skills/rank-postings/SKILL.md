@@ -54,6 +54,7 @@ Scores postings that `ingest-postings` wrote. Judgment (the four dimensions) com
 | `leading_years: risky` | a "leading teams" minimum above N adds only `risk:mgmt_years`, for an applicant whose lead years may count |
 | `mgmt_years_risky: N` | `mgmt_years` at or above N, and not above the max, adds `risk:mgmt_years` |
 | `managers_excluded: required` or `duties` | `excl:manages_managers` when managing managers is required, or also when it is only in the duties |
+| `duties_ok_up_to_years: N` | with `managers_excluded: duties`, a posting that states a management minimum of 1 to N years is not excluded for managers in its duties |
 | `ai_shipped_risky: true` | `risk:ai_shipped` when `ai_shipped_required` |
 | `risky_penalty: P` | P points off for each `risk:` code; 0 shows the flag without lowering the score |
 
