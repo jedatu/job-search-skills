@@ -22,17 +22,20 @@ A helper pastes job links under NEW in a shared Apple Note. This skill turns eac
 6. Check the same job is not already in the vault under another URL: `note_leads.py seen --vault <vault> --company "<company>" --title "<title>"`. If the same requisition is there, keep the old posting and only clear the link.
 7. Write one posting JSON line per job to `<work>/note.jsonl`, `source` `note`, with the page's own requirements and responsibilities as `text`. A closed page is ingested and marked with `rank_postings.py pass --closed`, per `ingest-postings` step 2a. When a link turns out to be a board copy of a job already in the vault and the employer's own posting is found, relink the existing posting with `relink_posting.py` (`ingest-postings` step 3a) instead of ingesting a second record; the leads note row keeps its link and `refresh` still matches it. Run `ingest-postings` on the file, then `rank-postings` on the new keys. Rank with `profile/ranking-rubric.md`; the rank-postings skill says how.
 8. Commit only `postings/inbox`, `postings/shortlist` and `postings/ledger`. Pull, then push. Run `pipeline-dashboard` when anything was ingested.
-9. Move what was handled to PROCESSED: `note_leads.py process --vault <vault> --keys <key>,<key> --frag <part of the NEW link unique to it>=<key>,...` (add `--expired <key>` for closed pages). It removes each named NEW entry, adds one row per key from the vault (company link and title, rank such as `74 Good`, `58 Excluded` or `Expired`, found date, status, pay, summary), skips a key whose link already has a row, and sorts the whole table by found date, newest first. It backs up the note first and refuses to write if the note changed since it was read. Leave unreadable links in NEW. `clear` still removes a NEW entry with no row, for a duplicate of an existing row.
+9. Move what was handled to PROCESSED: `note_leads.py process --vault <vault> --keys <key>,<key> --frag <part of the NEW link unique to it>=<key>,...` (add `--expired <key>` for closed pages). It removes each named NEW entry, adds one row per key from the vault (company link and title, rank such as `74 Good`, `58 Excluded` or `Expired`, found date, status, pay, summary; an Excluded posting with no summary gets its reason in plain words), skips a key whose link already has a row, and sorts the whole table by found date, newest first. It backs up the note first and refuses to write if the note changed since it was read. Leave unreadable links in NEW. `clear` still removes a NEW entry with no row, for a duplicate of an existing row.
 10. Report each new lead: company, title, score band, pay, the summary, and a link to the employer posting. Say what the person should confirm, such as a remote role's state list or Michigan eligibility. Say how many are Excluded and why. Use "they" for the helper. Say which links stay in NEW and why.
 
-## One-time check
+## One-time checks
+
+`note_leads.py reasons --vault <vault> --dry-run` lists PROCESSED rows ranked Excluded whose Summary cell is empty, with the reason each would get: the posting's `summary`, else its reason codes in plain words, such as `Needs a security clearance.` Without `--dry-run` it fills only those empty cells, after the same backup and changed-note check as `process`. It never touches a cell that has text, the Status cell or any other cell. For a specific reason in place of the code's words, first give the posting a gated `summary` through `rank-postings` (queue it with `--keys`, apply its gates with the reason).
+
 
 `note_leads.py reconcile --vault <vault>` lists PROCESSED rows whose link is not in the ledger. Read-only. Ingest those the applicant wants.
 
 ## Rules
 
 - Never send, apply, sign in or submit. Never write the private walk-away figure anywhere.
-- Only `process`, `clear` and `refresh` write to the note. `process` adds rows and reorders PROCESSED; it never edits or deletes an existing row. `refresh` changes only Status cells.
+- Only `process`, `clear`, `refresh` and `reasons` write to the note. `process` adds rows and reorders PROCESSED; it never edits or deletes an existing row. `refresh` changes only Status cells. `reasons` fills only empty Summary cells of Excluded rows.
 - Only one loop at a time. Stop the old loop before starting this one.
 - A loop run with nothing under NEW prints one line and exits. It makes no commit.
 

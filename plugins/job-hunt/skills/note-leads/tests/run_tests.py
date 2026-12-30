@@ -194,6 +194,64 @@ class T(unittest.TestCase):
         self.assertIn("status changes 0", r.stdout)  # a kept note does not repeat on the next run
         self.assertFalse((self.tmp / "again.html").exists())
 
+    def gated(self, key, n, reasons, summary=""):
+        ledger.append_lines(self.vault, "2026-12", [{"key": key, "url": f"https://boards.example.com/gated/jobs/{n}", "company": f"Gated {n}",
+                            "title": "Engineer", "source": "note", "found": "2026-12-20", "score": None, "reasons": reasons,
+                            "decision": None, "outcome": None, "criteria_v": 3}])
+        inbox = self.vault / "postings" / "inbox"
+        inbox.mkdir(parents=True, exist_ok=True)
+        (inbox / f"{key}.md").write_text(f'---\nkey: {key}\nurl: "https://boards.example.com/gated/jobs/{n}"\ncompany: "Gated {n}"\n'
+                                         f'title: "Engineer"\nfound: 2026-12-20\nreasons: {json.dumps(reasons)}\n'
+                                         f'summary: {json.dumps(summary)}\n---\nText.\n')
+
+    def test_process_gives_excluded_row_a_reason(self):
+        self.gated("g1", 1, ["gate:clearance", "loc:relocation", "company:unclassified"])
+        self.gated("g2", 2, ["gate:out_of_scope"], "Not software: mining engineering, needs a PE license.")
+        out = self.tmp / "out.html"
+        r = self.run_cli("process", "--keys", "g1,g2", "--html", str(self.html), "--out", str(out), "--backup-dir", str(self.tmp / "bk"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        post = out.read_text().split("<div>PROCESSED</div>")[1]
+        self.assertIn("<div>Needs a security clearance; would need relocation.</div>", post)  # codes in plain words
+        self.assertIn("<div>Not software: mining engineering, needs a PE license.</div>", post)  # the posting's own reason wins
+        self.assertEqual(post.count("0 Excluded"), 2)
+
+    def test_reason_text(self):
+        sys.path.insert(0, str(SKILL / "scripts"))
+        import note_leads
+        self.assertEqual(note_leads.reason_text(["excl:core:kotlin", "align:track"]), "Main work is kotlin, below the level needed.")
+        self.assertEqual(note_leads.reason_text(["loc:relocation", "gate:title_dropped", "excl:pay"]),
+                         "Title is excluded by the search; pay band is under the floor; would need relocation.")
+        self.assertEqual(note_leads.reason_text(["loc:relocation", "skills:strong"]), "")  # relocation alone is no exclusion
+        self.assertEqual(note_leads.summary_text({"reasons": ["align:track"]}, {}), "")
+
+    def test_reasons_fills_empty_excluded_summaries_only(self):
+        self.gated("g1", 1, ["gate:clearance"])
+        self.gated("g2", 2, ["gate:out_of_scope"], "Not software: mining engineering.")
+
+        def row(url, rank, status, summary):
+            return (f'<tr><td><div><a href="{url}">X</a></div></td>' + TD.format(rank) + TD.format("2026-12-20")
+                    + TD.format(status) + TD.format("") + TD.format(summary) + "</tr>")
+        head = "<tr>" + "".join(TD.format(h) for h in ("Company", "Rank", "Found", "Status", "Salary", "Summary")) + "</tr>"
+        rows = [row("https://boards.example.com/gated/jobs/1", "0 Excluded", "Passed (see thread)", ""),        # fill from codes
+                row("https://boards.example.com/gated/jobs/2", "0 Excluded", "Not applied", ""),                # fill from summary
+                row("https://boards.example.com/gated/jobs/2?x", "0 Excluded", "Not applied", "typed by hand"),  # has text: keep
+                row("https://boards.example.com/acme/jobs/1", "70 Good", "Not applied", ""),                    # not Excluded: keep
+                row("https://boards.example.com/old/jobs/9", "0 Excluded", "Not applied", "")]                  # not in vault: keep
+        self.html.write_text("<div>NEW</div>\n<div>PROCESSED</div><table>" + head + "".join(rows) + "</table>")
+        r = self.run_cli("reasons", "--dry-run", "--html", str(self.html))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Excluded with no summary 3, filled 2, left empty 1 (dry run", r.stdout)
+        out = self.tmp / "out.html"
+        r = self.run_cli("reasons", "--html", str(self.html), "--out", str(out), "--backup-dir", str(self.tmp / "bk"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        new = out.read_text()
+        self.assertEqual(new.replace("<div>Needs a security clearance.</div>\n</td>", "<div></div></td>")
+                         .replace("<div>Not software: mining engineering.</div>\n</td>", "<div></div></td>"), self.html.read_text())
+        self.assertIn("Passed (see thread)", new)
+        r = self.run_cli("reasons", "--html", str(out), "--out", str(self.tmp / "again.html"))
+        self.assertIn("filled 0", r.stdout)
+        self.assertFalse((self.tmp / "again.html").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
