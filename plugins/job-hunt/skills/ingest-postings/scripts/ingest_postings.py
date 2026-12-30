@@ -147,16 +147,13 @@ def main():
     except ValueError:
         sys.exit(f"--today must be YYYY-MM-DD: {a.today}")
 
-    seen_keys, seen_urls = set(), set()
+    seen_keys, seen_urls, seen_by_url = set(), set(), {}
     for _, _, d in ledger.read_ledger(vault):
         seen_keys.add(d.get("key"))
-        if d.get("url"):
-            seen_urls.add(ledger.normalize_url(d["url"]))
+        for u in ledger.urls(d):  # a relinked posting answers to its old URLs too
+            seen_urls.add(ledger.normalize_url(u))
+            seen_by_url.setdefault(ledger.normalize_url(u), d["key"])
 
-    seen_by_url = {}
-    for _, _, d in ledger.read_ledger(vault):
-        if d.get("url"):
-            seen_by_url[ledger.normalize_url(d["url"])] = d["key"]
     verticals = graph_tags.load_verticals(vault)
     inbox = vault / "postings" / "inbox"
     new, dups, bad, notes = [], 0, [], []

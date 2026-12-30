@@ -145,6 +145,57 @@ class T(unittest.TestCase):
         self.assertEqual(self.ledger_rows(), ledger_before)
         self.assertEqual(self.ingest([P(text="Real posting text.\nMust know Go.", location="Remote, US")], "--refresh-text").stdout.count("text refreshed 0"), 1)
 
+    def relink(self, *args):
+        return subprocess.run([sys.executable, "-I", str(SKILL / "scripts/relink_posting.py"), "--vault", str(self.vault), *args],
+                              capture_output=True, text=True)
+
+    def test_relink_moves_link_and_keeps_the_job(self):
+        board = P(source="board", url="https://jobboard.example.com/view/77?utm_source=x", text="Summary only.")
+        self.ingest([board])
+        key = self.ledger_rows()[0]["key"]
+        ledger.update_line(self.vault, key, {"score": 71, "decision": "picked"})
+        note = next((self.vault / "postings/inbox").glob("*.md"))
+        pkt = self.vault / "applications/2026-12/acme-robotics-engineering-manager-x"
+        pkt.mkdir(parents=True)
+        (pkt / "posting.md").write_text(note.read_text())
+        official = "https://boards.example.com/acme/jobs/1"
+        r = self.relink("--key", key, "--url", official, "--dry-run")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("dry run", r.stdout)
+        self.assertNotIn(official, note.read_text())
+        r = self.relink("--key", key, "--url", official)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("notes updated 2", r.stdout)
+        row = self.ledger_rows()[0]
+        self.assertEqual((row["key"], row["url"], row["old_urls"]), (key, official, [board["url"]]))
+        self.assertEqual((row["score"], row["decision"]), (71, "picked"))
+        self.assertEqual(len(self.ledger_rows()), 1)
+        for f in (note, pkt / "posting.md"):
+            self.assertIn(f"url: {json.dumps(official)}\n", f.read_text())
+            self.assertIn(f"key: {key}\n", f.read_text())
+        # either link is now a duplicate of the same job, and the official page's text refreshes the same note
+        r = self.ingest([P(source="board", url="https://jobboard.example.com/view/77")])
+        self.assertIn("new 0, duplicate 1", r.stdout)
+        r = self.ingest([P(text="Official text.", salary="$150,000 - $180,000")], "--refresh-text")
+        self.assertIn(f"refreshed {key}", r.stdout)
+        self.assertIn("Official text.", note.read_text())
+        self.assertIn('salary: "$150,000 - $180,000"', note.read_text())
+        # a second relink is a no-op; moving back swaps url and old_urls without duplicates
+        self.assertIn("nothing to do", self.relink("--key", key, "--url", official + "/").stdout)
+        self.relink("--key", key, "--url", board["url"])
+        row = self.ledger_rows()[0]
+        self.assertEqual((row["url"], row["old_urls"]), (board["url"], [official]))
+
+    def test_relink_refuses_a_link_owned_by_another_posting(self):
+        self.ingest([P(), P(url="https://jobboard.example.com/view/77", source="board")])
+        a, b = [r["key"] for r in self.ledger_rows()]
+        before = self.ledger_rows()
+        r = self.relink("--key", b, "--url", "https://boards.example.com/acme/jobs/1")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(f"another posting, key {a}", r.stderr)
+        self.assertEqual(self.ledger_rows(), before)
+        self.assertNotEqual(self.relink("--key", "nosuchkey", "--url", "https://x.example.com/1").returncode, 0)
+
     def test_duplicate_without_flag_leaves_note_alone(self):
         self.ingest([P(text="Summary only.")])
         self.ingest([P(text="Other text.")])

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Posting key and ledger helpers. Standard library only.
 
-Library: normalize_url, make_key, read_ledger, append_lines, update_line.
+Library: normalize_url, make_key, urls, read_ledger, append_lines, update_line, relink_line.
 CLI (other skills call these; nothing else writes the ledger):
   ledger.py lookup --vault V --key K
   ledger.py update --vault V --key K [--score N] [--reasons a,b] [--decision picked|passed|ignored]
                    [--outcome response|screen|interview|offer|rejection] [--criteria-v N]
 Ledger files are append-only except that update may change score, reasons, decision, outcome
-and criteria_v on a posting's own line."""
+and criteria_v on a posting's own line, and relink_posting.py may change url and old_urls.
+A relinked line keeps its key (made from the first URL) and lists earlier URLs in old_urls; anything
+that matches postings by URL must use urls(line), which returns the current URL and the old ones."""
 import argparse
 import hashlib
 import json
@@ -44,6 +46,11 @@ def make_key(company, title, url, text=""):
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
+def urls(d):
+    """Every URL a ledger line answers to: its current url, then any old_urls left by a relink."""
+    return [u for u in [d.get("url") or ""] + list(d.get("old_urls") or []) if u]
+
+
 def ledger_dir(vault):
     return Path(vault) / "postings" / "ledger"
 
@@ -72,6 +79,22 @@ def append_lines(vault, month, lines):
         os.fsync(fh.fileno())
 
 
+def _rewrite(vault, key, change):
+    hits = [(f, n) for f, n, d in read_ledger(vault) if d.get("key") == key]
+    if len(hits) != 1:
+        sys.exit(f"key {key}: expected exactly one ledger line, found {len(hits)}")
+    f, n = hits[0]
+    lines = f.read_text().splitlines()
+    d = json.loads(lines[n - 1])
+    change(d)
+    lines[n - 1] = json.dumps(d, ensure_ascii=False, separators=(",", ":"))
+    fd, tmp = tempfile.mkstemp(dir=f.parent, suffix=".tmp")
+    with os.fdopen(fd, "w") as fh:
+        fh.write("\n".join(lines) + "\n")
+    os.replace(tmp, f)
+    return d
+
+
 def update_line(vault, key, changes):
     allowed = {"score", "reasons", "decision", "outcome", "criteria_v"}
     bad = set(changes) - allowed
@@ -81,19 +104,22 @@ def update_line(vault, key, changes):
         sys.exit(f"decision must be one of {DECISIONS}")
     if changes.get("outcome") not in (None, *OUTCOMES):
         sys.exit(f"outcome must be one of {OUTCOMES}")
-    hits = [(f, n) for f, n, d in read_ledger(vault) if d.get("key") == key]
-    if len(hits) != 1:
-        sys.exit(f"key {key}: expected exactly one ledger line, found {len(hits)}")
-    f, n = hits[0]
-    lines = f.read_text().splitlines()
-    d = json.loads(lines[n - 1])
-    d.update(changes)
-    lines[n - 1] = json.dumps(d, ensure_ascii=False, separators=(",", ":"))
-    fd, tmp = tempfile.mkstemp(dir=f.parent, suffix=".tmp")
-    with os.fdopen(fd, "w") as fh:
-        fh.write("\n".join(lines) + "\n")
-    os.replace(tmp, f)
-    return d
+    return _rewrite(vault, key, lambda d: d.update(changes))
+
+
+def relinked(d, new_url):
+    """The url and old_urls a line gets when its posting moves to new_url. The key never changes."""
+    n = normalize_url(new_url)
+    old, seen = [], {n}
+    for u in urls(d):
+        if normalize_url(u) not in seen:
+            seen.add(normalize_url(u))
+            old.append(u)
+    return {"url": new_url.strip(), "old_urls": old}
+
+
+def relink_line(vault, key, new_url):
+    return _rewrite(vault, key, lambda d: d.update(relinked(d, new_url)))
 
 
 def main():

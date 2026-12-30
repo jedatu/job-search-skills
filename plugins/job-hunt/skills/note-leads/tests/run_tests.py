@@ -143,6 +143,20 @@ class T(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("macOS", r.stderr)
 
+    def test_relinked_posting_still_matches_its_old_link(self):
+        sys.path.insert(0, str(SKILL.parent / "ingest-postings" / "scripts"))
+        ledger.relink_line(self.vault, "k1", "https://careers.acme.example/jobs/1")
+        ledger.update_line(self.vault, "k1", {"decision": "picked"})
+        r = self.run_cli("check", "--html", str(self.html))
+        rows = [json.loads(x) for x in r.stdout.splitlines()]
+        self.assertEqual((rows[0]["status"], rows[0]["key"]), ("seen", "k1"))
+        r = self.run_cli("reconcile", "--html", str(self.html))
+        self.assertIn("not in the ledger 1", r.stderr)  # only the Old row; the Acme row matches by its old link
+        out = self.tmp / "out.html"
+        r = self.run_cli("process", "--keys", "k1", "--html", str(self.html), "--out", str(out), "--backup-dir", str(self.tmp / "bk"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("added 0 PROCESSED rows", r.stdout)  # the row with the old link already stands for this job
+
     def test_refresh_updates_status_cell_only(self):
         ledger.append_lines(self.vault, "2026-12", [
             {"key": "k3", "url": "https://boards.example.com/initech/jobs/3", "company": "Initech", "title": "EM", "source": "lever",

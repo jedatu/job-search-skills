@@ -104,8 +104,8 @@ def ledger_by_url(vault):
         sys.exit(f"not a vault (no profile/): {vault}")
     m = {}  # a vault with no postings yet has no ledger folder: nothing is seen
     for _, _, d in (ledger.read_ledger(vault) if ledger.ledger_dir(vault).is_dir() else []):
-        if d.get("url"):
-            m.setdefault(ledger.normalize_url(d["url"]), d)
+        for u in ledger.urls(d):  # a relinked posting answers to its old URLs too
+            m.setdefault(ledger.normalize_url(u), d)
     return m
 
 
@@ -379,8 +379,8 @@ def cmd_process(a):
     for k in keys:
         led, note = by_key[k], notes.get(k, {})
         url = note.get("url") or led.get("url") or ""
-        if url and ledger.normalize_url(url) in have:
-            continue
+        if any(ledger.normalize_url(u) in have for u in [url] + ledger.urls(led) if u):
+            continue  # a row already links to this job, by its current or an old URL
         new_rows += build_row(led, note, applied.get(k), k in expired)
         added += 1
     last = list(re.finditer(r"<tr>.*?</tr>", post, re.S))[-1]
