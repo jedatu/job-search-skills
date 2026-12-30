@@ -14,6 +14,8 @@ Rules, per posting (technologies = every technology the posting names; preferred
   core language at some                        -> skills:core_some:<tech>, total score capped (skills.core_some_cap)
   core platform at some, or core at none       -> excl:core:<tech>, Excluded, score kept
   not in skills.yaml                           -> unrated: no code, listed for the applicant to rate
+  any_of group ("Kafka or Flink")              -> the posting accepts one: members rated below the applicant's best
+                                                  member of the group are preferred and never core or a gap
 
   skill_levels.py unrated --vault V   lists technologies on posting notes that skills.yaml does not rate."""
 import argparse
@@ -77,6 +79,26 @@ def check_subsets(technologies, preferred, core):
     if both:
         return f"{sorted(both)} cannot be both preferred and core"
     return None
+
+
+def resolve_any_of(technologies, preferred, core, groups, levels):
+    """(preferred, core) after any_of groups. The posting accepts one member of a group, so the applicant's best
+    member stands for the group: every member rated below it becomes preferred and leaves core. A group whose best
+    member is rated none, or unrated, changes nothing."""
+    rank = {"strong": 2, "some": 1}
+    pref = list(preferred)
+    cores = list(core)
+    for g in groups:
+        best = max((rank.get((lookup(levels, x) or {}).get("level"), 0) for x in g), default=0)
+        if not best:
+            continue
+        for x in g:
+            if rank.get((lookup(levels, x) or {}).get("level"), 0) >= best:
+                continue
+            cores = [c for c in cores if norm(c) != norm(x)]
+            if norm(x) not in {norm(p) for p in pref}:
+                pref.append(next((t for t in technologies if norm(t) == norm(x)), x))
+    return pref, cores
 
 
 def assess(technologies, preferred, core, levels):

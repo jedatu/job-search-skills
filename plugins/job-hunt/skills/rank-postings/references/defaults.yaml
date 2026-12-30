@@ -26,3 +26,10 @@ company:               # needs profile/companies.yaml when the bonus is not 0
   non_tech_bonus: 0    # points for a company the profile marks non_tech; 0 turns it off
 skills:                # requirement rules; levels come from profile/skills.yaml (see scripts/skill_levels.py)
   core_some_cap: 59    # highest total score when a core language of the job is only at "some"
+screen:                # stated minimums a screener reads as yes or no; the agent reads them into the judgment line
+  mgmt_years_max: 0    # a required people-management minimum above this many years adds excl:mgmt_years. 0 turns it off
+  mgmt_years_risky: 0  # a minimum at or above this (and not above the max) adds risk:mgmt_years. 0 turns it off
+  leading_years: managing  # managing: "N years leading teams" counts as management. risky: above the max it is only risk:mgmt_years
+  managers_excluded: none  # none | required | duties: excl:manages_managers when managing managers is required, or also in the duties
+  ai_shipped_risky: false  # true adds risk:ai_shipped when the posting requires having shipped LLM or AI features in a product
+  risky_penalty: 0     # points taken off for each risk: code; 0 flags without lowering

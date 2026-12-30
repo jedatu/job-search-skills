@@ -142,7 +142,9 @@ function reasonInfo(code,title){
     'gate:out_of_scope':['out','⛔ scope','Industry out of scope'],'gate:deal_breaker':['out','⛔ deal-breaker','A stated deal-breaker'],
     'gate:clearance':['out','⛔ clearance','Needs a security clearance'],'gate:sponsorship_needed':['out','⛔ authorization','Work authorization does not meet it'],
     'excl:pay':['out','⛔ pay','Pay band entirely under your floor'],'excl:stack':['out','⛔ stack','Main stack ruled out'],'excl:language':['out','⛔ language','Needs a language you lack'],
-    'excl:core':['out','⛔ core','Main work is a skill you rate some or none'],'override:core':['re','↩ core','Reconsidered after a core-skill rule-out']};
+    'excl:core':['out','⛔ core','Main work is a skill you rate some or none'],
+    'excl:mgmt_years':['out','⛔ mgmt yrs','Requires more years managing people than your limit'],'excl:manages_managers':['out','⛔ mgr of mgrs','The job manages managers'],
+    'risk:mgmt_years':['neg','⚠️ mgmt yrs','Risky: asks about as many years managing people as you have, or more'],'risk:ai_shipped':['neg','⚠️ AI shipped','Risky: requires AI features shipped in a product'],'override:core':['re','↩ core','Reconsidered after a core-skill rule-out']};
   let r;
   if(pre==='skills'&&parts[1]==='missing'&&tail)r=['neg','❌ '+tail,'Missing required skill: '+tail];
   else if(pre==='skills'&&parts[1]==='core_some'&&tail)r=['neg','❌ '+tail+' capped','Main language '+tail+' rated some: score capped at '+LBL.cap];
