@@ -38,4 +38,7 @@ Set by the script, never by the agent:
 | `loc:relocation_preferred` | Relocation to a place in `location.preferred_places`, with its own smaller cost |
 | `pay:above_target`, `pay:at_threshold`, `pay:band_short` | Band top against `salary.target_ask` and `salary.threshold`; `band_short` has no penalty and is a signal only |
 | `company:recruiter` | Posted by a recruiter or reposting board that hides the employer (`find-postings/scripts/employer.py`: `references/boards/recruiters.txt` or "on behalf of a client" wording). A flag only; no points |
+| `excl:mgmt_years` | Requires more people-management years than `screen.mgmt_years_max`. Keeps the score, marks the posting Excluded |
+| `excl:manages_managers` | Requires managing managers, or has it in the duties when `screen.managers_excluded` is `duties`. Same treatment |
+| `risk:mgmt_years`, `risk:ai_shipped` | A stated minimum a screener may reject on: management years from `screen.mgmt_years_risky`, or shipped AI product features. Takes `screen.risky_penalty` points off |
 | `company:non_tech`, `company:unclassified` | Company type from `profile/companies.yaml`; `non_tech` adds the bonus, `unclassified` adds nothing and is listed for research |

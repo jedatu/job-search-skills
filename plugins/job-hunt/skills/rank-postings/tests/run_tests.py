@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Offline tests against examples/vault. Run: python3 -I tests/run_tests.py (from the skill folder)."""
-import json, shutil, subprocess, sys, tempfile, unittest
+import json, re, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
@@ -165,6 +165,7 @@ class T(unittest.TestCase):
         self.assertEqual(c("United States")[:2], ("US", "unknown"))
         self.assertEqual(c("USA")[:2], ("US", "unknown"))
         self.assertEqual(c("San Francisco, CA")[:2], ("US", "onsite"))
+        self.assertEqual(c("")[:2], ("unknown", "unknown"))
 
     def test_band_parse(self):
         self.assertEqual(rp.parse_band("$246.5K – $395.6K • Multiple Ranges"), (246500, 395600))
@@ -266,6 +267,112 @@ class T(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.ledger(k)["score"], 59)
         self.assertIn("status: new", self.note().read_text())
+
+    def test_any_of_member_met_makes_the_others_preferred(self):
+        k, r = self.one(technologies=["Kotlin", "Go", "Rust"], core=["Kotlin"], any_of=[["Kotlin", "Go"]])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        led = self.ledger(k)
+        self.assertNotIn("excl:core:kotlin", led["reasons"])
+        self.assertNotIn("skills:missing:kotlin", led["reasons"])
+        self.assertIn("skills:missing:rust", led["reasons"])  # not in a group: still a gap
+        self.assertIn('"Kotlin"', re.search(r"^tech_preferred:.*$", self.note().read_text(), re.M).group(0))
+        self.assertTrue(list((self.vault / "postings/shortlist").glob("*.md")))
+
+    def test_any_of_with_no_member_met_changes_nothing(self):
+        k, r = self.one(technologies=["Kotlin", "Rust"], any_of=[["Kotlin", "Rust"]])
+        self.assertIn("skills:missing:kotlin", self.ledger(k)["reasons"])
+        self.setUp()
+        k, r = self.one(technologies=["Go"], any_of=[["Go", "Elm"]])
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("not in technologies", r.stderr)
+
+    def test_retag_any_of_lists_a_lifted_cap(self):
+        k, r = self.one(technologies=["TypeScript", "Python"], core=["TypeScript"])
+        self.assertEqual(self.ledger(k)["score"], 59)
+        f = self.tmp / "t.jsonl"
+        f.write_text(json.dumps({"key": k, "technologies": ["TypeScript", "Python"], "any_of": [["TypeScript", "Python"]],
+                                 "core": ["TypeScript"]}) + "\n")
+        r = self.run_rank("retag", "--input", str(f))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("core cap lifted", r.stdout)
+        self.assertIn(k, r.stdout)
+
+    def test_screen_rules_off_by_default(self):
+        k, r = self.one(mgmt_years=8, mgmt_wording="managing", manages_managers="required", ai_shipped_required=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        led = self.ledger(k)
+        self.assertEqual(led["score"], 80)
+        self.assertFalse([c for c in led["reasons"] if c.startswith(("risk:", "excl:"))])
+
+    SCREEN = ("{screen: {mgmt_years_max: 4, mgmt_years_risky: 3, managers_excluded: duties, ai_shipped_risky: true, "
+              "risky_penalty: 8, leading_years: risky}}")
+
+    def test_screen_rules(self):
+        cases = [
+            ({"mgmt_years": 5, "mgmt_wording": "managing"}, 80, "excl:mgmt_years", False),
+            ({"mgmt_years": 5, "mgmt_wording": "leading"}, 72, "risk:mgmt_years", True),
+            ({"mgmt_years": 4, "mgmt_wording": "managing"}, 72, "risk:mgmt_years", True),
+            ({"mgmt_years": 3}, 72, "risk:mgmt_years", True),
+            ({"mgmt_years": 2}, 80, None, True),
+            ({"manages_managers": "duties"}, 80, "excl:manages_managers", False),
+            ({"manages_managers": "either"}, 80, None, True),
+            ({"ai_shipped_required": True}, 72, "risk:ai_shipped", True),
+            ({"mgmt_years": 3, "ai_shipped_required": True}, 64, "risk:ai_shipped", True),
+        ]
+        for extra, score, code, short in cases:
+            with self.subTest(extra=extra):
+                self.setUp()
+                self.set_overrides(self.SCREEN)
+                k, r = self.one(**extra)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                led = self.ledger(k)
+                self.assertEqual(led["score"], score)
+                if code:
+                    self.assertIn(code, led["reasons"])
+                else:
+                    self.assertFalse([c for c in led["reasons"] if c.startswith(("risk:", "excl:"))])
+                self.assertEqual(bool(list((self.vault / "postings/shortlist").glob("*.md"))), short)
+
+    def test_screen_required_only_and_bad_values(self):
+        self.set_overrides("{screen: {managers_excluded: required}}")
+        k, r = self.one(manages_managers="duties")
+        self.assertNotIn("excl:manages_managers", self.ledger(k)["reasons"])
+        for bad in ({"mgmt_years": "5"}, {"mgmt_wording": "running"}, {"manages_managers": "yes"}, {"ai_shipped_required": "yes"}):
+            with self.subTest(bad=bad):
+                self.assertEqual(self.apply([{"key": k, "dims": DIMS(80), "reasons": ["align:track"], **bad}]).returncode, 2)
+        self.assertEqual(self.apply([{"key": k, "dims": DIMS(80), "reasons": ["align:track", "excl:mgmt_years"]}]).returncode, 2)
+
+    def test_rescreen_backfill_is_repeatable(self):
+        k, r = self.one()
+        self.set_overrides(self.SCREEN)
+        f = self.tmp / "s.jsonl"
+        f.write_text(json.dumps({"key": k, "mgmt_years": 3, "ai_shipped_required": True}) + "\n")
+        r = self.run_rank("rescreen", "--input", str(f), "--dry-run")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.ledger(k)["score"], 80)  # dry run writes nothing
+        for _ in range(2):  # a second run must not take the penalty twice
+            r = self.run_rank("rescreen", "--input", str(f))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(self.ledger(k)["score"], 64)
+        f.write_text(json.dumps({"key": k, "mgmt_years": 0}) + "\n")
+        self.run_rank("rescreen", "--input", str(f))
+        led = self.ledger(k)
+        self.assertEqual(led["score"], 80)
+        self.assertFalse([c for c in led["reasons"] if c.startswith("risk:")])
+        f.write_text(json.dumps({"key": k, "manages_managers": "required"}) + "\n")
+        r = self.run_rank("rescreen", "--input", str(f))
+        self.assertIn("shortlist->inbox", r.stdout)
+        self.assertIn("excl:manages_managers", self.ledger(k)["reasons"])
+        self.assertTrue(list((self.vault / "postings/inbox").glob("*.md")))
+
+    def test_blank_location_is_not_a_move(self):
+        self.ingest([P(1, location="")])
+        j = next(iter(self.queue().values()))
+        self.apply([{"key": j["key"], "dims": DIMS(80), "reasons": ["align:track"]}])
+        led = self.ledger(j["key"])
+        self.assertEqual(led["score"], 80)
+        self.assertIn("loc:unverified", led["reasons"])
+        self.assertNotIn("loc:relocation", led["reasons"])
 
     def test_band_from_text_when_salary_blank(self):
         self.ingest([P(1, text="Build things. Raised $40M.\n\nUS Base Salary Pay Range$175,000\u2014$245,000 USD")])
