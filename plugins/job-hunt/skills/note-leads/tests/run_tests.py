@@ -252,6 +252,34 @@ class T(unittest.TestCase):
         self.assertIn("status changes 0", r.stdout)  # a kept note does not repeat on the next run
         self.assertFalse((self.tmp / "again.html").exists())
 
+    def test_closed_posting_shows_closed_not_passed(self):
+        ledger.append_lines(self.vault, "2026-12", [
+            {"key": "k5", "url": "https://boards.example.com/umbrella/jobs/5", "company": "Umbrella", "title": "EM", "source": "note",
+             "found": "2026-12-12", "score": 70, "reasons": [], "decision": "passed", "outcome": "closed", "criteria_v": 1},
+            {"key": "k6", "url": "https://boards.example.com/vandelay/jobs/6", "company": "Vandelay", "title": "SWE", "source": "note",
+             "found": "2026-12-12", "score": 65, "reasons": [], "decision": "passed", "outcome": "closed", "criteria_v": 1}])
+
+        def row(url, name, status):
+            return (f'<tr><td><div><a href="{url}">{name}</a></div></td>' + TD.format("70 Good") + TD.format("2026-12-10")
+                    + TD.format(status) + TD.format("") + TD.format("") + "</tr>")
+        head = "<tr>" + "".join(TD.format(h) for h in ("Company", "Rank", "Found", "Status", "Salary", "Summary")) + "</tr>"
+        rows = [row("https://boards.example.com/umbrella/jobs/5", "Umbrella", "Passed (req 77)"),
+                row("https://boards.example.com/vandelay/jobs/6", "Vandelay", "<b>Interviewing, applied 2026-12-01</b>")]
+        self.html.write_text("<div>NEW</div>\n<div>PROCESSED</div><table>" + head + "".join(rows) + "</table>")
+        out = self.tmp / "out.html"
+        r = self.run_cli("refresh", "--html", str(self.html), "--out", str(out), "--backup-dir", str(self.tmp / "bk"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        new = out.read_text()
+        self.assertIn("<div>Closed (req 77)</div>", new)  # handwritten text kept
+        self.assertIn("<b>Interviewing, applied 2026-12-01</b>", new)  # a later status is never replaced
+        self.assertIn("status changes 1", r.stdout)
+        # a new row for a closed posting says Closed too
+        sys.path.insert(0, str(SKILL / "scripts"))
+        import note_leads
+        led = {"key": "k5", "decision": "passed", "outcome": "closed", "score": 70, "reasons": []}
+        self.assertEqual(note_leads.status_text(led, None), "Closed")
+        self.assertEqual(note_leads.status_text(dict(led, outcome=None), None), "Passed")
+
     def gated(self, key, n, reasons, summary=""):
         ledger.append_lines(self.vault, "2026-12", [{"key": key, "url": f"https://boards.example.com/gated/jobs/{n}", "company": f"Gated {n}",
                             "title": "Engineer", "source": "note", "found": "2026-12-20", "score": None, "reasons": reasons,

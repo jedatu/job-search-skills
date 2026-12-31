@@ -21,9 +21,9 @@ against the vault ledger and clears links once their postings are ingested. macO
       to the backup folder first, and refuses to write if the note changed since it was read.
   note_leads.py refresh --vault V [--dry-run] [--note NAME | --html FILE --out FILE] [--backup-dir D]
       Brings the Status cell of each PROCESSED row in step with the vault: the application note's status and
-      applied date, else the ledger decision. Only the Status cell changes; rank, summary and order stay.
+      applied date, else the ledger decision (Closed, not Passed, for a posting that closed). Only the Status cell changes; rank, summary and order stay.
       Any text in the cell beyond the status, such as a typed note, is kept after the new status.
-      An Applied cell is never downgraded, and a row the vault says nothing about is left alone. Writes only
+      An Applied or later application status (Screening, Interviewing, ...) is never replaced without an application, and a row the vault says nothing about is left alone. Writes only
       when a cell changed, after the same backup and changed-note check as process. --dry-run prints changes.
   note_leads.py reasons --vault V [--dry-run] [--note NAME | --html FILE --out FILE] [--backup-dir D]
       Backfill for rows added before Excluded rows carried a reason: fills the empty Summary cell of each row ranked
@@ -286,7 +286,7 @@ def status_text(led, applied):
     if applied is not None and applied:
         return f"Applied {applied}"
     if led.get("decision") == "passed":
-        return "Passed"
+        return "Closed" if led.get("outcome") == "closed" else "Passed"
     if led.get("decision") == "picked" or applied == "":
         return "Picked, not applied"
     return "Not applied"
@@ -321,14 +321,14 @@ def app_status(app, led):
             return "Picked, not applied"
     if led:
         if led.get("decision") == "passed":
-            return "Passed"
+            return "Closed" if led.get("outcome") == "closed" else "Passed"  # a closed posting is not a decline
         if led.get("decision") == "picked":
             return "Picked, not applied"
     return None
 
 
 STATUS_RE = re.compile(r"^(?:(?:Screening|Interviewing|Offer|Rejected|Withdrawn)(?:, applied \d{4}-\d{2}-\d{2})?"
-                       r"|Applied(?: \d{4}-\d{2}-\d{2})?|Picked, not applied|Not applied|Passed)[\s.,;:-]*", re.I)
+                       r"|Applied(?: \d{4}-\d{2}-\d{2})?|Picked, not applied|Not applied|Passed|Closed)[\s.,;:-]*", re.I)
 
 
 def keep_note(old):
@@ -364,7 +364,7 @@ def cmd_refresh(a):
         old = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", c.group(2))).split())
         if new is not None and keep_note(old):
             new = f"{new} {keep_note(old)}"
-        if new is None or new == old or (old.startswith("Applied") and not app):
+        if new is None or new == old or (re.match(r"(Applied|Screening|Interviewing|Offer|Rejected|Withdrawn)\b", old, re.I) and not app):
             continue
         cell = f"{c.group(1)}<div>{status_html(new)}</div>\n{c.group(3)}"
         row = row[:c.start()] + cell + row[c.end():]

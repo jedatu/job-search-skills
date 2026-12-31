@@ -32,6 +32,11 @@ MIN_N = 5  # a group smaller than this is shown but never used as evidence for a
 EM_TITLE = re.compile(r"\b(manager|director|head of|vp|vice president)\b", re.I)
 
 
+def declined(r):
+    """The applicant passed on it. A posting that closed (decision passed, outcome closed) is not a decline."""
+    return r.get("decision") == "passed" and r.get("outcome") != "closed"
+
+
 def band_of(score):
     if not isinstance(score, (int, float)):
         return "unscored"
@@ -110,14 +115,14 @@ def evidence(vault, today):
         rs = by_code[c]
         reason_rows.append({"code": c, "postings": n, "share": rate(n, n_scored),
                             "picked": sum(1 for r in rs if r.get("decision") == "picked"),
-                            "passed": sum(1 for r in rs if r.get("decision") == "passed"),
+                            "passed": sum(1 for r in rs if declined(r)),
                             "below_cutoff": sum(1 for r in rs if r["score"] < cutoff)})
     gated = [r for r in rows if any(c.startswith("gate:") for c in (r.get("reasons") or []))]
     gate_counts = Counter(c for r in gated for c in set(r.get("reasons") or []) if c.startswith("gate:"))
 
     # 2. Calibration: picks and passes against the shortlist cutoff.
     picked = [r for r in scored if r.get("decision") == "picked"]
-    passed = [r for r in scored if r.get("decision") == "passed"]
+    passed = [r for r in scored if declined(r)]
     high = [r for r in scored if r["score"] >= cutoff]
     low_picks = sorted((r for r in picked if r["score"] < cutoff), key=lambda r: r["score"])
     high_passes = sorted((r for r in passed if r["score"] >= cutoff), key=lambda r: -r["score"])
@@ -138,7 +143,7 @@ def evidence(vault, today):
     for name, lo, hi in BANDS:
         rs = [r for r in scored if lo <= r["score"] < hi]
         bands.append({"band": name, "postings": len(rs), "picked": sum(1 for r in rs if r.get("decision") == "picked"),
-                      "passed": sum(1 for r in rs if r.get("decision") == "passed"),
+                      "passed": sum(1 for r in rs if declined(r)),
                       "undecided": sum(1 for r in rs if not r.get("decision"))})
 
     # 3. Outcomes by band, track, source and company type.
@@ -163,7 +168,8 @@ def evidence(vault, today):
     return {
         "today": today.isoformat(), "criteria_v": cfg["_v"], "min_group_size": MIN_N,
         "counts": {"ledger_lines": len(rows), "scored": n_scored, "unscored": len(rows) - n_scored, "picked": sum(1 for r in rows if r.get("decision") == "picked"),
-                   "passed": sum(1 for r in rows if r.get("decision") == "passed"), "with_outcome": sum(1 for r in rows if r.get("outcome")),
+                   "passed": sum(1 for r in rows if declined(r)),
+                   "closed": sum(1 for r in rows if r.get("outcome") == "closed"), "with_outcome": sum(1 for r in rows if r.get("outcome")),
                    "stale_criteria_v": sum(1 for r in scored if r.get("criteria_v") != cfg["_v"])},
         "gates": [{"code": c, "postings": n, "share_of_ledger": rate(n, len(rows))} for c, n in gate_counts.most_common()],
         "reasons": reason_rows, "calibration": calibration, "bands": bands, "outcomes": outcomes,
@@ -174,7 +180,7 @@ def evidence(vault, today):
 
 def print_summary(ev):
     c, cal = ev["counts"], ev["calibration"]
-    print(f"criteria_v {ev['criteria_v']}; ledger {c['ledger_lines']} lines, {c['scored']} scored, {c['picked']} picked, {c['passed']} passed, "
+    print(f"criteria_v {ev['criteria_v']}; ledger {c['ledger_lines']} lines, {c['scored']} scored, {c['picked']} picked, {c['passed']} passed, {c['closed']} closed, "
           f"{c['with_outcome']} with an outcome, {c['stale_criteria_v']} scored under an older criteria_v")
     print(f"cutoff {cal['cutoff']}: picks above cutoff {cal['picks_at_or_above_cutoff']}/{cal['picks_scored']} ({cal['share_of_picks_above_cutoff']}); "
           f"high scores picked {cal['high_scores_picked']}/{cal['high_scores']} ({cal['share_of_high_scores_picked']})")

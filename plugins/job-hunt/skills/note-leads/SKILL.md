@@ -15,7 +15,7 @@ A helper pastes job links under NEW in a shared Apple Note. This skill turns eac
 
 ## Steps
 
-1. Pull the vault. Bring PROCESSED statuses up to date: `python3 scripts/note_leads.py refresh --vault <vault>`. It rewrites only the Status cell of a row whose application or ledger decision changed (for example `Applied 2026-12-12`, `Interviewing, applied 2026-12-12`, `Passed`), never downgrades an Applied cell, and writes nothing when nothing changed. Report any changes it prints.
+1. Pull the vault. Bring PROCESSED statuses up to date: `python3 scripts/note_leads.py refresh --vault <vault>`. It rewrites only the Status cell of a row whose application or ledger decision changed (for example `Applied 2026-12-12`, `Interviewing, applied 2026-12-12`, `Passed`, or `Closed` for a posting that closed, which is not a decline), keeps any typed text after the status, never replaces an Applied or later application status, and writes nothing when nothing changed. Report any changes it prints.
 2. `python3 scripts/note_leads.py check --vault <vault>`. It prints one JSON line per link: `new` or `seen` (already in the ledger, with its key and decision). If stderr says `nothing under NEW`, stop with one line and change nothing.
 3. A `seen` link needs no new posting. Clear it in step 9 and say which posting it matched.
 4. For each `new` link, strip tracking parameters and find the employer's own posting: load `references/official-postings.md` and follow it. Use the applicant's Chrome (Claude in Chrome) first; when it cannot be reached, use the fallback that file names and say so in the report. If a bot check appears, do not get past it; go to the employer's careers page instead. If nothing can be read, leave the link in NEW and say so in the report.
