@@ -36,7 +36,7 @@ Set by the script, never by the agent:
 | `pay:straddles_floor` | The band starts below `pay.floor` and reaches it or more. A flag only |
 | `override:<rule>` | Written by `rank_postings.py reinstate` in place of `excl:<rule>` after the applicant agreed to reconsider an Excluded posting |
 | `loc:relocation_preferred` | Relocation to a place in `location.preferred_places`, with its own smaller cost |
-| `pay:above_target`, `pay:at_threshold`, `pay:band_short` | Band top against `salary.target_ask` and `salary.threshold`; `band_short` has no penalty and is a signal only |
+| `pay:above_target`, `pay:at_threshold`, `pay:near_threshold`, `pay:band_short` | Band top against `salary.target_ask`, `salary.threshold` and `pay.near_threshold`; `band_short` has no penalty and is a signal only |
 | `company:recruiter` | Posted by a recruiter or reposting board that hides the employer (`find-postings/scripts/employer.py`: `references/boards/recruiters.txt` or "on behalf of a client" wording). A flag only; no points |
 | `excl:mgmt_years` | Requires more people-management years than `screen.mgmt_years_max`. Keeps the score, marks the posting Excluded |
 | `excl:manages_managers` | Requires managing managers, or has it in the duties when `screen.managers_excluded` is `duties`. Same treatment |

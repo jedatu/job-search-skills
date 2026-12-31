@@ -153,6 +153,16 @@ def check_searches(d, r):
         for name, t in tracks.items():
             if isinstance(t, dict) and not isinstance(t.get("titles_drop_soft", []), list):
                 r.err(f"profile/searches.yaml: track {name} titles_drop_soft must be a list")
+            tm = t.get("title_match") if isinstance(t, dict) else None
+            if tm is not None:
+                if not isinstance(tm, dict):
+                    r.err(f"profile/searches.yaml: track {name} title_match must be a mapping")
+                else:
+                    for k in ("levels", "roles", "exclude", "search"):
+                        if not isinstance(tm.get(k, []), list):
+                            r.err(f"profile/searches.yaml: track {name} title_match.{k} must be a list")
+                    if not tm.get("levels") or not (tm.get("roles") or tm.get("bare")):
+                        r.err(f"profile/searches.yaml: track {name} title_match needs levels and roles (or bare: true)")
             keep = t.get("titles_keep") if isinstance(t, dict) else None
             if not keep or not isinstance(keep, list):
                 r.err(f"profile/searches.yaml: track {name} has no titles_keep")

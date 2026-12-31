@@ -157,6 +157,23 @@ class T(unittest.TestCase):
         self.assertEqual(shared_filter.check(lib.posting("x", "u", "c", "Marketing Manager", "t"), s), "title:in_drop")
         self.assertIsNone(shared_filter.check(lib.posting("x", "u", "c", "Engineering Manager, Marketing", "t"), s))
 
+    def test_title_match_levels_and_roles(self):
+        s = lib.load_yaml(self.vault, "profile/searches.yaml")
+        chk = lambda t: shared_filter.check(lib.posting("x", "u", "c", t, "t"), s)
+        self.assertEqual(chk("Senior Backend Engineer"), "title:not_in_keep")  # off until the profile sets title_match
+        s["tracks"]["ic"]["title_match"] = {"levels": ["Senior", "Sr", "Staff"], "roles": ["Software Engineer", "Back End Engineer",
+                                            "Full Stack Engineer", "Product Engineer"], "bare": True, "exclude": ["Embedded", "Test"],
+                                            "search": ["Senior Backend Engineer"]}
+        for t in ["Senior Backend Engineer", "Sr. Software Engineer", "Senior Back-End Engineer", "Senior Full-Stack Engineer",
+                  "Fullstack Engineer, Senior", "Senior Product Engineer", "Staff Engineer, Payments", "Sr Engineer"]:
+            self.assertIsNone(chk(t), t)
+        for t in ["Senior Data Engineer", "Software Engineer II", "Senior Embedded Software Engineer", "Sr. Software Engineer in Test",
+                  "Senior Manager, Software Engineering"]:
+            self.assertEqual(chk(t), "title:not_in_keep", t)
+        self.assertEqual(chk("Sales Senior Software Engineer"), "title:in_drop")  # drops still win
+        self.assertIsNone(chk("Staff Engineer"))  # a titles_keep phrase is never stopped by exclude
+        self.assertIn("Senior Backend Engineer", {q["query"].split('"')[1] for q in ats_search.translate(s)})
+
     def test_lever_text_keeps_lists(self):
         from portals import ats_feeds
         j = {"descriptionPlain": "Intro.", "additionalPlain": "Benefits.",
