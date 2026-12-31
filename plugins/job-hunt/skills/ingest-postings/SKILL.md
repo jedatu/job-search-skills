@@ -25,6 +25,7 @@ The only writer of `postings/inbox/` and `postings/ledger/`. Nothing else create
    - `--refresh-text` (on the same command): a line already in the ledger replaces its existing note's body with the new text and fills a blank location or salary. Frontmatter, ledger line and decisions stay. Use it after reading the real page of a posting first saved from a summary. It prints each refreshed key; re-rank those with `rank_postings.py queue --keys`, then `apply`.
 3a. **Official posting found for a job already in the vault** (it was saved from a job board, aggregator or note link, and the employer's own page turned up later): change the link on the existing posting. Do not ingest the official URL as a new posting and do not close the board copy.
    - `python3 scripts/relink_posting.py --vault <vault> --key <key> --url <official url> [--dry-run]`. The posting keeps its key, note, score, status, decision and packet. The ledger line's `url` becomes the official link and the earlier one goes in `old_urls`, so ingest, `note-leads` and the leads note still match the job by either link. The posting note and any packet `posting.md` with that key get the new `url`.
+   - When the official page states the title, location or pay differently, add `--title`, `--location` or `--salary` to the same command. These overwrite the field in the posting note and packet copies; `--title` also corrects the ledger line's title, and the key stays. A relink drops a trailing `(employer posting not found)` from the title by itself. Without `--url` the command only corrects fields, for a posting that already has its official link.
    - Then read the official page and run step 3 with `--refresh-text` on one line for the official URL, so the note's text, blank location and blank salary come from the employer. Re-rank the printed key with `rank_postings.py queue --keys`, then `apply`. Decisions stay.
    - It refuses when the official URL already belongs to another posting. Say so and leave both records; joining two records is not automated.
    - The key stays the hash of the first URL. Never recompute a key from a posting's current URL.
@@ -44,7 +45,7 @@ Every posting and application note carries a derived `tags:` list so Obsidian's 
 
 ## Ledger updates
 
-Other skills change a posting's ledger line only through `scripts/ledger.py update --vault <vault> --key <key>` with `--score`, `--reasons`, `--decision` (`picked`, `passed`, `ignored`), `--outcome` (`response`, `screen`, `interview`, `offer`, `rejection`) or `--criteria-v`. `ledger.py lookup` prints a line. The script refuses any other field. Only `relink_posting.py` changes `url` and `old_urls` (step 3a). Code that matches postings by link uses `ledger.urls(line)`, which returns the current URL and the old ones.
+Other skills change a posting's ledger line only through `scripts/ledger.py update --vault <vault> --key <key>` with `--score`, `--reasons`, `--decision` (`picked`, `passed`, `ignored`), `--outcome` (`response`, `screen`, `interview`, `offer`, `rejection`) or `--criteria-v`. `ledger.py lookup` prints a line. The script refuses any other field. Only `relink_posting.py` changes `url`, `old_urls` and, to correct it from the employer's page, `title` (step 3a). Code that matches postings by link uses `ledger.urls(line)`, which returns the current URL and the old ones.
 
 ## Checks
 

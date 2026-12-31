@@ -186,6 +186,21 @@ class T(unittest.TestCase):
         row = self.ledger_rows()[0]
         self.assertEqual((row["url"], row["old_urls"]), (board["url"], [official]))
 
+    def test_relink_corrects_fields_without_moving(self):
+        self.ingest([P(title="Engineering Manager (employer posting not found)", location="Detroit, MI", salary="")])
+        key = self.ledger_rows()[0]["key"]
+        note = next((self.vault / "postings/inbox").glob("*.md"))
+        url = self.ledger_rows()[0]["url"]
+        self.assertNotEqual(self.relink("--key", key).returncode, 0)  # nothing asked for
+        r = self.relink("--key", key, "--location", "Remote, Michigan", "--title", "Engineering Manager")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        txt = note.read_text()
+        self.assertIn('location: "Remote, Michigan"\n', txt)
+        self.assertIn('title: "Engineering Manager"\n', txt)
+        row = self.ledger_rows()[0]
+        self.assertEqual((row["key"], row["url"], row["title"], row.get("old_urls")), (key, url, "Engineering Manager", None))
+        self.assertIn("nothing to do", self.relink("--key", key, "--location", "Remote, Michigan").stdout)
+
     def test_relink_refuses_a_link_owned_by_another_posting(self):
         self.ingest([P(), P(url="https://jobboard.example.com/view/77", source="board")])
         a, b = [r["key"] for r in self.ledger_rows()]

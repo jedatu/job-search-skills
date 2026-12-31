@@ -8,7 +8,7 @@ what it runs. Stop any older loop first, and run only one.
 
 - The vault checked out on the Mac, this plugin available, Python 3.10 or newer with PyYAML.
 - Notes automation allowed for the terminal or app running the session (macOS asks once).
-- The built-in browser, for reading posting pages.
+- The applicant's Chrome with Claude in Chrome, for finding and reading the employer's own posting. The built-in browser or a plain fetch is the fallback when Chrome cannot be reached.
 
 ## Prompt
 

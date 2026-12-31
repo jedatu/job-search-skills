@@ -9,8 +9,9 @@ against the vault ledger and clears links once their postings are ingested. macO
   note_leads.py seen --vault V --company C [--title T]
       Ledger lines for a company, to catch the same job posted under another URL.
   note_leads.py clear --vault V --frag a,b [--note NAME | --html FILE --out FILE] [--backup-dir D]
-      Removes the NEW entries that contain each fragment. Each fragment must match exactly one entry
-      and its link must be in the ledger. A link saved under the employer's URL instead is cleared with
+      Removes the NEW entries that contain each fragment. Each fragment must match one entry, or several
+      entries that hold the same link (a link pasted more than once; all copies go), and its link must be
+      in the ledger. A link saved under the employer's URL instead is cleared with
       <fragment>=<key>, where key is that posting's ledger key.
   note_leads.py process --vault V --keys a,b [--frag f1=key1,f2=key2] [--expired a] [--note NAME | --html FILE --out FILE]
       Moves handled links to PROCESSED: removes each NEW entry named in --frag (fragment=key), adds one row
@@ -28,6 +29,11 @@ against the vault ledger and clears links once their postings are ingested. macO
       Backfill for rows added before Excluded rows carried a reason: fills the empty Summary cell of each row ranked
       Excluded with the posting's summary, else its reason codes in plain words. Never changes a cell that has
       text, the Status cell or any other cell. Same backup and changed-note check as process. --dry-run prints it.
+  note_leads.py relink --vault V --keys a,b [--dry-run] [--note NAME | --html FILE --out FILE] [--backup-dir D]
+      After relink_posting.py moved a posting to the employer's own link: points each PROCESSED row that still
+      links to one of the posting's old URLs at its current URL, and in that row's first cell drops the marker
+      "(employer posting not found)" and puts the posting's corrected title. No other cell changes. Same backup
+      and changed-note check as process. --dry-run prints the changes.
   note_leads.py reconcile --vault V [--note NAME | --html FILE]
       Read only. Lists rows of the old PROCESSED table whose link is not in the ledger.
 """
@@ -137,25 +143,42 @@ def cmd_seen(a):
             print(json.dumps({k: d.get(k) for k in ("key", "company", "title", "url", "found", "score", "decision")}))
 
 
+def entries_for(pre, frag):
+    """The NEW entries a fragment names: exactly one, or several that all hold the same links (one link pasted
+    more than once). Exits when the fragment matches nothing or entries with different links."""
+    hits = [m for m in ENTRY.finditer(pre) if frag in html.unescape(m.group())]
+    sets = {frozenset(ledger.normalize_url(u) for u in links(m.group())) for m in hits}
+    if not hits or (len(hits) > 1 and (len(sets) != 1 or not next(iter(sets)))):
+        sys.exit(f"{frag!r} matches {len(hits)} NEW entries" + (" with different links" if hits else "")
+                 + ", expected 1 or copies of one link; nothing written")
+    return hits
+
+
+def drop(pre, hits):
+    for m in sorted(hits, key=lambda m: m.start(), reverse=True):
+        pre = pre[:m.start()] + pre[m.end():]
+    return pre
+
+
 def cmd_clear(a):
     by_url = ledger_by_url(a.vault)
     keys = {d.get("key") for d in by_url.values()}
     body = read_note(a)
     pre, post = split(body)
     items = [f for f in a.frag.split(",") if f]
+    removed = 0
     for item in items:
         frag, _, key = item.partition("=")
         if key and key not in keys:
             sys.exit(f"key {key} is not in the ledger; nothing written")
-        hits = [m for m in ENTRY.finditer(pre) if frag in html.unescape(m.group())]
-        if len(hits) != 1:
-            sys.exit(f"{frag!r} matches {len(hits)} NEW entries, expected 1; nothing written")
+        hits = entries_for(pre, frag)
         got = links(hits[0].group())
         missing = [] if key else [u for u in got if ledger.normalize_url(u) not in by_url]
         if missing:
             sys.exit(f"link not in the ledger yet, ingest it first: {missing[0]}; if it was saved under the employer's URL, "
                      f"pass <fragment>=<key>; nothing written")
-        pre = pre[:hits[0].start()] + pre[hits[0].end():]
+        removed += len(hits)
+        pre = drop(pre, hits)
     backups = Path(a.backup_dir).expanduser()
     backups.mkdir(parents=True, exist_ok=True)
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -163,7 +186,7 @@ def cmd_clear(a):
     if read_note(a) != body:
         sys.exit("note changed since it was read; nothing written, run again")
     write_note(a, pre + MARK + post)
-    print(f"cleared {len(items)} entries; backup {backups / (stamp + '-before.html')}")
+    print(f"cleared {removed} entries for {len(items)} fragments; backup {backups / (stamp + '-before.html')}")
 
 
 TD = ('<td valign="top" style="border-style: solid; border-width: 1.0px 1.0px 1.0px 1.0px; '
@@ -459,11 +482,11 @@ def cmd_process(a):
     notes, applied = vault_notes(a.vault, set(keys))
     body = read_note(a)
     pre, post = split(body)
+    moved = 0
     for frag, _, _ in frags:
-        hits = [m for m in ENTRY.finditer(pre) if frag in html.unescape(m.group())]
-        if len(hits) != 1:
-            sys.exit(f"{frag!r} matches {len(hits)} NEW entries, expected 1; nothing written")
-        pre = pre[:hits[0].start()] + pre[hits[0].end():]
+        hits = entries_for(pre, frag)
+        moved += len(hits)
+        pre = drop(pre, hits)
     rows = re.findall(r"<tr>.*?</tr>", post, re.S)
     if not rows:
         sys.exit("PROCESSED has no table; stop and look at the note")
@@ -487,8 +510,70 @@ def cmd_process(a):
     if read_note(a) != body:
         sys.exit("note changed since it was read; nothing written, run again")
     write_note(a, pre + MARK + post)
-    print(f"moved {len(frags)} NEW entries, added {added} PROCESSED rows, sorted {len(rows) - 1 + added} rows newest first; "
+    print(f"moved {moved} NEW entries, added {added} PROCESSED rows, sorted {len(rows) - 1 + added} rows newest first; "
           f"backup {backups / (stamp + '-before.html')}")
+
+
+NOT_FOUND = re.compile(r"\s*\(employer posting not found\)", re.I)
+
+
+def cmd_relink(a):
+    """Points PROCESSED rows at a relinked posting's current URL and corrects the title in their first cell."""
+    by_key = {}
+    for _, _, d in (ledger.read_ledger(a.vault) if ledger.ledger_dir(a.vault).is_dir() else []):
+        by_key.setdefault(d.get("key"), d)
+    keys = [k for k in a.keys.split(",") if k]
+    for k in keys:
+        if k not in by_key:
+            sys.exit(f"key {k} is not in the ledger; nothing written")
+    notes, _ = vault_notes(a.vault, set(keys))
+    old_to_key = {}
+    for k in keys:
+        cur = ledger.normalize_url(by_key[k].get("url") or "")
+        for u in ledger.urls(by_key[k]):
+            if ledger.normalize_url(u) != cur:
+                old_to_key[ledger.normalize_url(u)] = k
+    body = read_note(a)
+    pre, post = split(body)
+    rows = list(re.finditer(r"<tr>.*?</tr>", post, re.S))
+    if not rows:
+        sys.exit("PROCESSED has no table; stop and look at the note")
+    out, last, changed = [], 0, 0
+    for r in rows[1:]:
+        row = r.group()
+        m = re.search(r'href="([^"]+)"', row)
+        k = old_to_key.get(ledger.normalize_url(html.unescape(m.group(1)))) if m else None
+        if not k:
+            continue
+        led = by_key[k]
+        new_url = led.get("url")
+        row = row[:m.start(1)] + html.escape(new_url) + row[m.end(1):]
+        cells = list(re.finditer(r"(<td[^>]*>)(.*?)(</td>)", row, re.S))
+        title = notes.get(k, {}).get("title") or led.get("title") or ""
+        if cells:
+            c = cells[0]
+            inner = NOT_FOUND.sub("", c.group(2))
+            t = re.search(r"(</a>.*?</div>\s*<div>)(.*?)(</div>)", inner, re.S)
+            if t and title:
+                inner = inner[:t.start(2)] + html.escape(NOT_FOUND.sub("", title)) + inner[t.end(2):]
+            row = row[:c.start(2)] + inner + row[c.end(2):]
+        changed += 1
+        print(json.dumps({"key": k, "from": html.unescape(m.group(1)), "to": new_url, "title": title}))
+        out.append(post[last:r.start()] + row)
+        last = r.end()
+    post = "".join(out) + post[last:]
+    msg = f"rows {len(rows) - 1}, relinked {changed}"
+    if a.dry_run or not changed:
+        print(msg + (" (dry run, nothing written)" if a.dry_run and changed else ""))
+        return
+    backups = Path(a.backup_dir).expanduser()
+    backups.mkdir(parents=True, exist_ok=True)
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    (backups / f"{stamp}-before.html").write_text(body)
+    if read_note(a) != body:
+        sys.exit("note changed since it was read; nothing written, run again")
+    write_note(a, pre + MARK + post)
+    print(f"{msg}; backup {backups / (stamp + '-before.html')}")
 
 
 def cmd_reconcile(a):
@@ -509,7 +594,7 @@ def cmd_reconcile(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("check", "seen", "clear", "process", "refresh", "reasons", "reconcile"):
+    for name in ("check", "seen", "clear", "process", "refresh", "reasons", "relink", "reconcile"):
         s = sub.add_parser(name)
         s.add_argument("--vault", required=True)
         if name != "seen":
@@ -518,21 +603,22 @@ def main():
         if name == "seen":
             s.add_argument("--company", required=True)
             s.add_argument("--title")
-        if name == "process":
+        if name in ("process", "relink"):
             s.add_argument("--keys", required=True)
+        if name == "process":
             s.add_argument("--frag")
             s.add_argument("--expired")
         if name == "clear":
             s.add_argument("--frag", required=True)
-        if name in ("refresh", "reasons"):
+        if name in ("refresh", "reasons", "relink"):
             s.add_argument("--dry-run", action="store_true")
-        if name in ("clear", "process", "refresh", "reasons"):
+        if name in ("clear", "process", "refresh", "reasons", "relink"):
             s.add_argument("--out")
             s.add_argument("--backup-dir", default="~/.job-hunt/note-backups")
     a = ap.parse_args()
-    if a.cmd in ("clear", "process", "refresh", "reasons") and a.html and not a.out and not getattr(a, "dry_run", False):
+    if a.cmd in ("clear", "process", "refresh", "reasons", "relink") and a.html and not a.out and not getattr(a, "dry_run", False):
         sys.exit(f"--html needs --out for {a.cmd}")
-    {"check": cmd_check, "seen": cmd_seen, "clear": cmd_clear, "process": cmd_process, "refresh": cmd_refresh, "reasons": cmd_reasons, "reconcile": cmd_reconcile}[a.cmd](a)
+    {"check": cmd_check, "seen": cmd_seen, "clear": cmd_clear, "process": cmd_process, "refresh": cmd_refresh, "reasons": cmd_reasons, "relink": cmd_relink, "reconcile": cmd_reconcile}[a.cmd](a)
 
 
 if __name__ == "__main__":
