@@ -126,6 +126,31 @@ class T(unittest.TestCase):
         self.assertTrue(list((self.vault / "postings/shortlist").glob("*.md")))
         self.assertNotEqual(self.run_rank("reinstate", "--keys", j["key"]).returncode, 0)  # no longer Excluded
 
+    def test_reinstate_low_score_stays_shortlisted(self):
+        self.ingest([P(1)])
+        j = next(iter(self.queue().values()))
+        self.apply([{"key": j["key"], "dims": DIMS(40), "reasons": ["align:track"]}])
+        self.assertFalse(list((self.vault / "postings/shortlist").glob("*.md")))
+        r = self.run_rank("reinstate", "--keys", j["key"])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("override:low_score", self.ledger(j["key"])["reasons"])
+        short = list((self.vault / "postings/shortlist").glob("*.md"))
+        self.assertEqual(len(short), 1)
+        self.assertIn("status: shortlisted", short[0].read_text())
+        # a later re-rank keeps the applicant's choice
+        r = self.apply([{"key": j["key"], "dims": DIMS(40), "reasons": ["align:track"]}])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        short = list((self.vault / "postings/shortlist").glob("*.md"))
+        self.assertEqual(len(short), 1)
+        self.assertIn("override:low_score", self.ledger(j["key"])["reasons"])
+        self.assertNotEqual(self.run_rank("reinstate", "--keys", j["key"]).returncode, 0)  # already reinstated
+
+    def test_reinstate_refuses_high_score(self):
+        self.ingest([P(1)])
+        j = next(iter(self.queue().values()))
+        self.apply([{"key": j["key"], "dims": DIMS(90), "reasons": ["align:track"]}])
+        self.assertNotEqual(self.run_rank("reinstate", "--keys", j["key"]).returncode, 0)
+
     def test_pass_undecided(self):
         self.ingest([P(1)])
         j = next(iter(self.queue().values()))

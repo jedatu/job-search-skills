@@ -11,6 +11,8 @@
   rank_postings.py reinstate --vault V --keys a,b
       After the applicant agrees to reconsider Excluded postings: replaces each excl:<rule> reason with
       override:<rule>, sets the note to shortlisted and moves it to postings/shortlist/. Score unchanged.
+      Also takes an undecided, ungated posting that scored under shortlist_min: adds override:low_score, which
+      keeps it shortlisted through later re-ranks, rescreens and retags.
   rank_postings.py pass --vault V --keys a,b [--closed]
       The applicant passes on undecided postings: sets the ledger decision to passed and the note status
       to passed. The note stays where it is. Refuses a key that already has a decision. --closed is for a
@@ -106,6 +108,9 @@ def load_yaml(path):
     if not isinstance(d, dict):
         sys.exit(f"{path} must be a YAML mapping")
     return d
+
+
+LOW_SCORE = "override:low_score"  # the applicant reconsidered a posting that scored under shortlist_min
 
 
 def config(vault):
@@ -471,6 +476,8 @@ def cmd_apply(a):
         scodes, penalty = screen_result(j, cfg)
         all_unrated.update(unrated)
         reasons = list(dict.fromkeys(gates + (j.get("reasons") or []) + ([] if gates else tcodes + scodes) + codes))
+        if not gates and LOW_SCORE in (fm.get("reasons") if isinstance(fm.get("reasons"), list) else []):
+            reasons.append(LOW_SCORE)  # the applicant reconsidered a low score; a re-rank keeps that
         excluded = any(c.startswith("excl:") for c in reasons)
         if gates:
             score, dest, status = None, "inbox", "new"
@@ -479,7 +486,7 @@ def cmd_apply(a):
             score = max(0, min(100, round(raw + adj - penalty)))
             if cap:
                 score = min(score, cfg["skills"]["core_some_cap"])
-            short = score >= cfg["shortlist_min"] and not excluded
+            short = (score >= cfg["shortlist_min"] or LOW_SCORE in reasons) and not excluded
             dest, status = ("shortlist", "shortlisted") if short else ("inbox", "new")
         if fm.get("status") in ("picked", "passed", "applied"):
             status = fm["status"]  # the applicant's decision stays
@@ -565,7 +572,7 @@ def cmd_retag(a):
         if not cap and any(c.startswith("skills:core_some:") for c in old) and old_score == cfg["skills"]["core_some_cap"]:
             lifted.append(j["key"])  # the uncapped score is not stored: rank it again with queue --keys and apply
         excluded = any(c.startswith("excl:") for c in reasons)
-        short = score >= cfg["shortlist_min"] and not excluded
+        short = (score >= cfg["shortlist_min"] or LOW_SCORE in reasons) and not excluded
         dest, status = ("shortlist", "shortlisted") if short else ("inbox", "new")
         if fm.get("status") in ("picked", "passed", "applied"):
             status = fm["status"]
@@ -649,7 +656,7 @@ def cmd_rescreen(a):
         if any(c.startswith("skills:core_some:") for c in reasons):
             score = min(score, cfg["skills"]["core_some_cap"])
         excluded = any(c.startswith("excl:") for c in reasons)
-        short = score >= cfg["shortlist_min"] and not excluded
+        short = (score >= cfg["shortlist_min"] or LOW_SCORE in reasons) and not excluded
         dest, status = ("shortlist", "shortlisted") if short else ("inbox", "new")
         if fm.get("status") in ("picked", "passed", "applied"):
             status = fm["status"]
@@ -680,20 +687,30 @@ def cmd_rescreen(a):
 
 
 def cmd_reinstate(a):
+    """Excluded postings: excl:<rule> becomes override:<rule>. Low-score postings (undecided, ungated, scored under
+    shortlist_min, not Excluded): override:low_score is added. Either way the note is shortlisted; the score stays."""
+    cfg = config(a.vault)
     notes = find_notes(a.vault)
     state = {d["key"]: d for _, _, d in ledger.read_ledger(Path(a.vault))}
     keys = [k for k in a.keys.split(",") if k]
     for k in keys:  # check everything before writing anything
         if k not in notes or k not in state:
             sys.exit(f"key {k} has no note and ledger line")
-        if not any(c.startswith("excl:") for c in state[k].get("reasons") or []):
-            sys.exit(f"key {k} is not Excluded")
         if state[k].get("decision"):
             sys.exit(f"key {k} already has the decision {state[k]['decision']}")
+        codes = state[k].get("reasons") or []
+        score = state[k].get("score")
+        low = (isinstance(score, (int, float)) and score < cfg["shortlist_min"] and LOW_SCORE not in codes
+               and not any(c.startswith("gate:") for c in codes))
+        if not any(c.startswith("excl:") for c in codes) and not low:
+            sys.exit(f"key {k} is neither Excluded nor an ungated low score")
     for k in keys:
         path = notes[k]
         text, m, fm = read_note(path)
         reasons = [("override:" + c[5:]) if c.startswith("excl:") else c for c in state[k]["reasons"]]
+        score = state[k].get("score")
+        if isinstance(score, (int, float)) and score < cfg["shortlist_min"] and LOW_SCORE not in reasons:
+            reasons.append(LOW_SCORE)
         upd = {"reasons": json.dumps(reasons), "status": "shortlisted"}
         target = Path(a.vault) / "postings" / "shortlist" / path.name
         target.parent.mkdir(parents=True, exist_ok=True)
