@@ -100,15 +100,15 @@ def load_applications(vault, today):
             sys.exit(f"{f}: no frontmatter")
         folder = f.parent
         status = fm_get(fm, "status") or "ready"
-        found, posted, url = "", "", ""
+        found, posted, url, key = "", "", "", ""
         if (folder / "posting.md").is_file():
             try:
                 pfm = split_note((folder / "posting.md").read_text())[0]
-                found, posted, url = fm_get(pfm, "found"), fm_get(pfm, "posted"), fm_get(pfm, "url")
+                found, posted, url, key = fm_get(pfm, "found"), fm_get(pfm, "posted"), fm_get(pfm, "url"), fm_get(pfm, "key")
             except ValueError:
                 pass
         apps.append({
-            "folder": f"{folder.parent.name}/{folder.name}", "company": fm_get(fm, "company"), "role": fm_get(fm, "role"),
+            "folder": f"{folder.parent.name}/{folder.name}", "key": key, "company": fm_get(fm, "company"), "role": fm_get(fm, "role"),
             "status": status, "status_date": fm_get(fm, "status_date"), "applied": fm_get(fm, "applied"),
             "source": fm_get(fm, "source"), "found": found, "posted": posted, "url": url, "next_step": fm_get(fm, "next_step"), "next_step_date": fm_get(fm, "next_step_date"),
             "contacts": parse_list(fm_get(fm, "contacts")),
@@ -401,6 +401,7 @@ def build(vault, today):
         decided = [r for r in in_band if r.get("decision") in ("picked", "passed") and r.get("outcome") != "closed"]
         picked = [r for r in in_band if r.get("decision") == "picked"]
         bands.append({"band": label, "n": len(in_band), "picked": len(picked), "passed": len(decided) - len(picked),
+                      "undecided": sum(1 for r in in_band if not r.get("decision")),
                       "pick_rate": round(100 * len(picked) / len(decided)) if decided else None})
 
     decided = {r["key"] for r in rows if r.get("decision")}
@@ -411,7 +412,8 @@ def build(vault, today):
         leads.append({k: n[k] for k in ("key", "company", "title", "url", "location", "salary", "found", "stretch", "reasons", "summary")} | {"score": int(n["score"]), "posting_age": age(n), "age_found": age_found(n)})
     leads.sort(key=lambda x: (-x["score"], x["company"]))
     # Filtered: every posting that is not a lead and is not in a packet. Stage: Passed (you declined it), Closed (no longer available),
-    # Gated (a rule dropped it before grading, no score), Ruled out (graded, then failed a hard rule).
+    # Gated (a rule dropped it before grading, no score), Ruled out (graded, then failed a hard rule), Low score (graded under
+    # shortlist_min, no rule failed), Not scored (not graded yet), Picked (picked, no packet found). Every posting lands on one tab.
     note_by_key = {n["key"]: n for n in notes}
     fields = ("key", "company", "title", "url", "location", "salary", "found", "reasons", "summary")
     filtered, seen = [], set()
@@ -436,8 +438,39 @@ def build(vault, today):
             add("Gated", n, None)
         elif n["score"].lstrip("-").isdigit() and any(c.startswith("excl:") for c in n["reasons"]):
             add("Ruled out", n, int(n["score"]))
+    # Whatever is left is on no other tab: not a lead, not in a packet, and not caught above.
+    shortlist_min = rank_postings.config(vault)["shortlist_min"]
+    packet_keys = {a["key"] for a in apps if a["key"]}
+    lead_keys = {x["key"] for x in leads}
+    state = {r["key"]: r for r in rows}
+
+    def rest(n, r):
+        sc = n.get("score", "")
+        score = int(sc) if str(sc).lstrip("-").isdigit() else r.get("score") if isinstance(r.get("score"), (int, float)) else None
+        if r.get("decision") == "picked" or n.get("status") in ("picked", "applied"):
+            stage = "Picked"
+        elif score is None:
+            stage = "Not scored"
+        elif score < shortlist_min:
+            stage = "Low score"
+        else:
+            stage = "Not shortlisted"
+        add(stage, n, score)
+
+    for n in notes:
+        if n["key"] not in seen and n["key"] not in lead_keys and n["key"] not in packet_keys:
+            rest(n, state.get(n["key"]) or {})
+    for r in rows:  # a ledger line whose note is gone
+        if r["key"] not in seen and r["key"] not in lead_keys and r["key"] not in packet_keys:
+            rest({"key": r["key"], "company": r.get("company", ""), "title": r.get("title", ""), "url": r.get("url", ""), "location": "",
+                  "salary": "", "found": r.get("found", ""), "reasons": r.get("reasons") or [], "summary": "", "score": "", "status": ""}, r)
     filtered.sort(key=lambda x: (x["score"] is None, -(x["score"] or 0), x["company"]))
     stage_counts = Counter(x["stage"] for x in filtered)
+    # Where every posting is: one tab each. The parts add up to every posting the vault holds.
+    every = set(state) | {n["key"] for n in notes}
+    in_packets = len((every & packet_keys) - seen - lead_keys)  # a discarded packet is counted once, under Passed
+    placement = [{"where": "Leads", "n": len(leads)}] + [{"where": "Filtered: " + k, "n": v} for k, v in stage_counts.most_common()] + \
+                [{"where": "Applications", "n": in_packets}]
 
     data_companies = companies(apps)
     apps_sorted = sorted(apps, key=lambda a: (ORDER.index(a["status"]) if a["status"] in ORDER else 99, a["status_date"] or ""), reverse=False)
@@ -445,7 +478,7 @@ def build(vault, today):
         "built": iso, "today": {"date": iso, "target_min": TARGET_MIN, "target_max": TARGET_MAX, "ready": len(ready),
                                 "packets_complete": len(packet_ok), "sent_today": len(sent_today), "sent_week": len(sent_week),
                                 "week_start": week_start.isoformat()},
-        "funnel": funnel, "leads": leads, "companies": data_companies, "filtered": filtered, "weeks": weekly(sent, today), "applications": apps_sorted, "todos": todos,
+        "funnel": funnel, "placement": placement, "postings_total": len(every), "leads": leads, "companies": data_companies, "filtered": filtered, "weeks": weekly(sent, today), "applications": apps_sorted, "todos": todos,
         "requirements": requirements(notes, profile_text(vault), skill_levels.load(vault)),
         "run_health": run_health(vault), "reasons": reasons, "bands": bands, "labels": reason_labels(vault),
         "counts": {"applications": len(apps), "ledger": len(rows), "posting_notes": len(notes), "leads": len(leads), "filtered": len(filtered), "filtered_stages": dict(stage_counts),

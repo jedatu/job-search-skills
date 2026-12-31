@@ -162,6 +162,48 @@ class T(unittest.TestCase):
         self.assertEqual(d["counts"]["filtered_stages"], {"Ruled out": 1, "Closed": 1, "Passed": 1, "Gated": 1})
         self.assertEqual([(x["key"], x["summary"]) for x in d["leads"]], [("k1", "Remote US. FIT: b.")])
 
+    def test_every_posting_on_a_tab(self):
+        (self.vault / "postings" / "inbox").mkdir(parents=True)
+        (self.vault / "postings" / "shortlist").mkdir(parents=True)
+        low = NOTE.format(key="l1").replace("status: shortlisted", "status: new").replace("score: 82", "score: 45")
+        (self.vault / "postings" / "inbox" / "l1.md").write_text(low)
+        un = NOTE.format(key="u1").replace("status: shortlisted", "status: new").replace("score: 82", "score:")
+        (self.vault / "postings" / "inbox" / "u1.md").write_text(un)
+        (self.vault / "postings" / "shortlist" / "k1.md").write_text(NOTE.format(key="k1"))
+        ledger.append_lines(self.vault, "2026-12", [line("l1", 45, None, ["align:track"]), line("u1", None, None, []), line("k1", 82, None, []),
+                                                    line("o1", 30, None, []), line("x1", 70, "picked", [])])
+        r, out, js = self.build()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        d = json.loads(js.read_text())
+        stages = {x["key"]: (x["stage"], x["score"]) for x in d["filtered"]}
+        self.assertEqual(stages["l1"], ("Low score", 45))
+        self.assertEqual(stages["u1"], ("Not scored", None))
+        self.assertEqual(stages["o1"], ("Low score", 30))  # a ledger line whose note is gone still shows
+        self.assertEqual(stages["x1"], ("Picked", 70))  # picked with no packet on file
+        self.assertNotIn("k1", stages)
+        shown = {x["key"] for x in d["leads"]} | set(stages) | {a["key"] for a in d["applications"] if a["key"]}
+        every = {r["key"] for _, _, r in ledger.read_ledger(self.vault)}
+        self.assertEqual(every - shown, set())  # nothing is on no tab
+        self.assertEqual(sum(p["n"] for p in d["placement"]), d["postings_total"])
+        self.assertIn({"where": "Filtered: Low score", "n": 2}, d["placement"])
+        band = {b["band"]: b for b in d["bands"]}["40-59"]
+        self.assertGreaterEqual(band["undecided"], 1)
+        html = out.read_text()
+        self.assertIn("'Low score'].includes(x.stage)", html)  # Low score rows get Reconsider
+
+    def test_page_script_parses(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        r, out, js = self.build()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        scripts = re.findall(r"<script>(.*?)</script>", out.read_text(), re.S)
+        self.assertTrue(scripts)
+        f = self.tmp / "page.js"
+        f.write_text("\n".join(scripts))
+        c = subprocess.run([node, "--check", str(f)], capture_output=True, text=True)
+        self.assertEqual(c.returncode, 0, c.stderr)
+
     def test_reason_labels_name_pay_but_never_floor(self):
         r, out, js = self.build()
         self.assertEqual(r.returncode, 0, r.stderr)

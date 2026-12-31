@@ -87,6 +87,9 @@ a{color:var(--acc)}.head{display:flex;justify-content:space-between;align-items:
 <h2>Pipeline funnel</h2>
 <div id="funnel"></div>
 
+<h2>Where every posting is</h2>
+<div id="placement"></div>
+
 <h2>Requirements and gaps</h2>
 <div class="grid" id="req"></div>
 
@@ -149,6 +152,7 @@ function reasonInfo(code,title){
   if(pre==='skills'&&parts[1]==='missing'&&tail)r=['neg','❌ '+tail,'Missing required skill: '+tail];
   else if(pre==='skills'&&parts[1]==='core_some'&&tail)r=['neg','❌ '+tail+' capped','Main language '+tail+' rated some: score capped at '+LBL.cap];
   else if(pre==='excl'&&parts[1]==='core'&&tail)r=['out','⛔ '+tail,'Main work is '+tail+', rated some or none'];
+  else if(code==='override:low_score')r=['re','↩ low score','Reconsidered after scoring under the shortlist line'];
   else if(pre==='override')r=['re','↩ '+sp(tail||parts[1]||''),'Reconsidered after rule-out: '+sp(parts.slice(1).join(' '))];
   else r=T[code]||['unk',code+'?','Unknown code'];
   return {g:r[0],text:r[1],meaning:r[2]};
@@ -181,6 +185,9 @@ $('today').append(
 
 const fmax = Math.max(1, ...D.funnel.map(f => f.n));
 for (const f of D.funnel) $('funnel').append(el('div',{class:'frow'}, f.stage, el('div',{class:'bar'},el('i',{style:'width:'+Math.round(100*f.n/fmax)+'%'})), el('b',null,f.n)));
+const PL = D.placement || [], pmax = Math.max(1, ...PL.map(p => p.n));
+if (PL.length) $('placement').append(el('div',{class:'mut'},(D.postings_total||0)+' postings in all, each on one tab. A packet you discarded counts under Passed.'));
+for (const p of PL) $('placement').append(el('div',{class:'frow'}, p.where, el('div',{class:'bar'},el('i',{style:'width:'+Math.round(100*p.n/pmax)+'%'})), el('b',null,p.n)));
 
 const LN = D.leads;
 $('leadnote').textContent = LN.length ? LN.length + ' shortlisted postings with no decision, best score first. Click a column header to sort; click it again to reverse. Pick copies a request to paste into the Project chat; that starts the packet. Posting age counts from the employer\'s posting date; * means that date is unknown and it counts from the day found.' : 'No shortlisted postings waiting for a decision.';
@@ -200,7 +207,7 @@ function drawLeads(){
 }
 sortHeaders('#leads', () => lsort, v => { lsort = v; drawLeads(); }); drawLeads();
 const EX = D.filtered, SC = D.counts.filtered_stages || {};
-$('exnote').textContent = EX.length ? EX.length + ' postings are not leads: ' + Object.entries(SC).map(([k,v])=>v+' '+k.toLowerCase()).join(', ') + '. Passed is your own decline. Closed is a posting no longer available. Gated was dropped by a rule before grading, so it has no score. Ruled out was graded, then failed a hard rule. Click a column header to sort. Reconsider copies a request to paste into the Project chat.' : 'Nothing filtered.';
+$('exnote').textContent = EX.length ? EX.length + ' postings are not leads: ' + Object.entries(SC).map(([k,v])=>v+' '+k.toLowerCase()).join(', ') + '. Passed is your own decline. Closed is a posting no longer available. Gated was dropped by a rule before grading, so it has no score. Ruled out was graded, then failed a hard rule. Low score passed every rule but scored under the shortlist line. Not scored is waiting to be graded. Picked has no packet on file. Click a column header to sort. Reconsider moves a posting to Leads; on the web page it copies a request to paste into the Project chat.' : 'Nothing filtered.';
 const xs = $('xstage'); xs.append(el('option',{value:''},'All stages'));
 for (const k of Object.keys(SC)) xs.append(el('option',{value:k},k+' ('+SC[k]+')'));
 const whyText = x => x.reasons.map(reasonText).join(' ');
@@ -212,7 +219,7 @@ function drawFiltered(){
     const link = /^https:\/\//.test(x.url) ? el('a',{href:x.url,target:'_blank',rel:'noopener'},x.title) : x.title;
     tb.append(el('tr',null,el('td',null,x.stage),el('td',null,x.score==null?'':el('b',null,x.score)),el('td',null,x.company),el('td',null,link),el('td',{class:'mut'},x.location),el('td',{class:'mut'},x.salary),
       el('td',{class:'why'},el('div',{class:'chips'},...reasonSpans(x.reasons,false,x.title)),x.summary?el('div',{class:'mut'},x.summary):null),
-      el('td',null,x.stage==='Gated'||x.stage==='Closed'?null:actBtn('Reconsider','Reconsider filtered posting '+x.key+' ('+x.company+', '+x.title+'): move it to the shortlist.',{title:'Reconsider '+x.company+', '+x.title,script:x.stage==='Passed'?'reconsider/scripts/reconsider.py':'rank-postings/scripts/rank_postings.py',args:[x.stage==='Passed'?'reopen':'reinstate','--keys',x.key],paths:['postings'],message:'postings: reconsider '+x.company+' '+x.title}))));
+      el('td',null,!['Passed','Ruled out','Low score'].includes(x.stage)?null:actBtn('Reconsider','Reconsider filtered posting '+x.key+' ('+x.company+', '+x.title+'): move it to the shortlist.',{title:'Reconsider '+x.company+', '+x.title,script:x.stage==='Passed'?'reconsider/scripts/reconsider.py':'rank-postings/scripts/rank_postings.py',args:[x.stage==='Passed'?'reopen':'reinstate','--keys',x.key],paths:['postings'],message:'postings: reconsider '+x.company+' '+x.title}))));
   }
   markSort('#excl', xsort);
 }
@@ -305,7 +312,7 @@ $('req').append(
 $('rank').append(
   ...GROUP_ORDER.filter(g=>D.reasons.some(r=>reasonInfo(r.code).g===g)).map(g=>list('Top reasons: '+GROUP_NAME[g].toLowerCase(),D.reasons.filter(r=>reasonInfo(r.code).g===g).slice(0,8),r=>[chip(r.code,null,true),' ',el('span',{class:'mut'},'×'+r.n)],'')),
   ...(D.reasons.length?[]:[list('Top reasons',[],null,'No reasons recorded.')]),
-  list('Pick rate by score band',D.bands,b=>[b.band+': '+b.n+' postings, '+b.picked+' picked, '+b.passed+' passed, ',el('b',null,b.pick_rate==null?'no decisions':b.pick_rate+'% picked')],''));
+  list('Pick rate by score band',D.bands,b=>[b.band+': '+b.n+' postings, '+b.picked+' picked, '+b.passed+' passed, '+(b.undecided==null?'':b.undecided+' undecided, '),el('b',null,b.pick_rate==null?'no decisions':b.pick_rate+'% picked')],''));
 
 const H=D.run_health;
 if(!H.last_run) $('runs').append(el('div',{class:'mut'},'No runs recorded.'));
