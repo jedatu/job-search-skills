@@ -437,6 +437,25 @@ class T(unittest.TestCase):
         self.assertEqual(led["score"], 70)
         self.assertIn("pay:band_short", led["reasons"])
 
+    def test_near_threshold_bonus_and_repay(self):
+        self.ingest([P(1, salary="$130K - $160K"), P(2, salary="$130K - $145K", title="Staff Engineer, Billing")])
+        q = self.queue()
+        self.apply([{"key": j["key"], "dims": DIMS(58), "reasons": ["align:track"]} for j in q.values()])
+        keys = [j["key"] for j in q.values()]
+        self.assertEqual([self.ledger(k)["score"] for k in keys], [58, 58])
+        c = self.vault / "profile/criteria.yaml"
+        c.write_text(c.read_text().replace("scoring_overrides: {}", "scoring_overrides:\n  pay: {near_threshold: 150000, bonus_near_threshold: 3}", 1))
+        r = self.run_rank("repay", "--dry-run")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("repaid 1; moved 1", r.stdout)
+        self.assertEqual(self.ledger(keys[0])["score"], 58)  # dry run writes nothing
+        self.assertEqual(self.run_rank("repay").returncode, 0)
+        hi = next(k for k in keys if "pay:band_short" not in self.ledger(k)["reasons"])
+        self.assertEqual(self.ledger(hi)["score"], 61)
+        self.assertIn("pay:near_threshold", self.ledger(hi)["reasons"])
+        self.assertTrue(any((self.vault / "postings/shortlist").glob("*.md")))
+        self.assertIn("repaid 0", self.run_rank("repay").stdout)  # repeatable
+
     def test_non_us_gate_no_score(self):
         self.ingest([P(1, location="Remote Canada"), P(2, location="London, United Kingdom")])
         q = self.queue()

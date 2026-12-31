@@ -121,7 +121,7 @@ async function copy(text){
 function actBtn(label,fallback,spec){return el('button',{'data-act':'1',on:{click:()=>APP&&spec?APP.act(typeof spec==='function'?spec():spec):copy(fallback)}},label);}
 // Reasons, compressed: positives are an icon alone (the meaning is in the hover), pay icons keep the amount,
 // gaps are a red ❌ and a short word, unknowns are gray "word?", rule-outs are ⛔ and a word. Icons come first.
-let LBL={target:'target',threshold:'threshold',places:'preferred place',cap:59};
+let LBL={target:'target',threshold:'threshold',near:'near threshold',places:'preferred place',cap:59};
 const GROUP_ORDER=['pos','neg','unk','out','re'], GROUP_NAME={pos:'Helps',neg:'Hurts',unk:'Unknown',out:'Ruled out',re:'Reconsidered'};
 const POS_ORDER=['stretch','skills:strong'];
 const SHORT={'stretch':'stretch','skills:strong':'strong stack','align:track':'EM or IC role','align:domain':'industry','company:non_tech':'non-tech'};
@@ -133,7 +133,7 @@ function reasonInfo(code,title){
     'stretch':['pos','🌈','Stretch: a reach role'],'skills:strong':['pos','✅','Strong stack: core tech matches closely'],
     'align:track':['pos','🧳',em==null?'Track: an EM or Staff/Lead IC role':(em?'EM role: fits your manager track':'IC role: fits your Staff/Lead IC track')],
     'align:domain':['pos','🎯','Industry: in scope for your profile'],'company:non_tech':['pos','🏭','Non-tech company (bonus)'],
-    'pay:above_target':['pos','💰 '+LBL.target+'+','Pay: band top reaches '+LBL.target],'pay:at_threshold':['pos','💵 '+LBL.threshold,'Pay: band top reaches '+LBL.threshold],
+    'pay:above_target':['pos','💰 '+LBL.target+'+','Pay: band top reaches '+LBL.target],'pay:at_threshold':['pos','💵 '+LBL.threshold,'Pay: band top reaches '+LBL.threshold],'pay:near_threshold':['pos','💵 '+LBL.near+'+','Pay: band top reaches '+LBL.near],
     'loc:relocation':['neg','❌ relocate','Needs relocation'],'loc:relocation_preferred':['neg','❌ move','Needs a move to '+LBL.places],
     'loc:home_hybrid':['neg','❌ hybrid','Hybrid near home'],'loc:home_onsite':['neg','❌ onsite','Onsite near home'],
     'exp:level':['neg','❌ level','Level does not match your record'],'exp:mgmt_years':['neg','❌ mgmt yrs','Asks more years managing people than your record'],

@@ -27,6 +27,7 @@ def translate(searches, max_titles=3):
     titles = []
     for t in (searches.get("tracks") or {}).values():
         titles += (t.get("titles_keep") or [])[:max_titles]
+        titles += (t.get("title_match") or {}).get("search") or []  # extra wordings to search for, such as "Senior Backend Engineer"
     out = []
     for ats, hosts in SITES.items():
         for title in dict.fromkeys(titles):

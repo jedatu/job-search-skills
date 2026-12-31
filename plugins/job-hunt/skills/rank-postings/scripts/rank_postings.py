@@ -8,6 +8,11 @@
   rank_postings.py rescreen --vault V --input screen.jsonl [--dry-run]
       Backfill of the screen fields (mgmt_years, mgmt_wording, manages_managers, ai_shipped_required) for postings
       ranked before them. Replaces excl:mgmt_years, excl:manages_managers and risk: codes and moves notes to match.
+  rank_postings.py repay --vault V [--add-missing] [--dry-run]
+      After the pay settings change: re-reads each ranked, ungated note's band, swaps its pay: code and the points
+      that code gives, and moves the note between inbox and shortlist to match. The judgment is not redone. A note
+      whose band cannot be read from its salary or text keeps its pay code. A note with no pay code at all (ranked
+      before the band was read from the text) is left alone unless --add-missing. The applicant's decisions stay.
   rank_postings.py reinstate --vault V --keys a,b
       After the applicant agrees to reconsider Excluded postings: replaces each excl:<rule> reason with
       override:<rule>, sets the note to shortlisted and moves it to postings/shortlist/. Score unchanged.
@@ -286,6 +291,9 @@ def adjustments(auto, j, cfg):
         elif band[1] >= sal["threshold"]:
             adj += cfg["pay"]["bonus_at_threshold"]
             codes.append("pay:at_threshold")
+        elif cfg["pay"].get("near_threshold") and band[1] >= cfg["pay"]["near_threshold"]:
+            adj += cfg["pay"].get("bonus_near_threshold") or 0
+            codes.append("pay:near_threshold")
         else:
             codes.append("pay:band_short")
         floor = cfg["pay"].get("floor") or 0
@@ -686,6 +694,62 @@ def cmd_rescreen(a):
     sys.exit(2 if rejects else 0)
 
 
+PAY_CODES = ("pay:above_target", "pay:at_threshold", "pay:near_threshold", "pay:band_short")
+
+
+def pay_points(code, cfg):
+    return {"pay:above_target": cfg["pay"]["bonus_at_target"], "pay:at_threshold": cfg["pay"]["bonus_at_threshold"],
+            "pay:near_threshold": cfg["pay"].get("bonus_near_threshold") or 0}.get(code, 0)
+
+
+def cmd_repay(a):
+    """Swap the pay code and its points on ranked notes after the pay settings change. Old points are read at the
+    current settings for the old code, so change one pay setting at a time and repay after each."""
+    cfg = config(a.vault)
+    done = []
+    for key, path in find_notes(a.vault).items():
+        text, m, fm = read_note(path)
+        old = fm.get("reasons") if isinstance(fm.get("reasons"), list) else []
+        if any(c.startswith("gate:") for c in old) or not str(fm.get("score", "")).strip().isdigit():
+            continue
+        auto = auto_read(fm, text[m.end():], cfg)
+        if not auto["band"]:
+            continue
+        _, codes = adjustments(auto, {}, cfg)
+        new_code = next((c for c in codes if c in PAY_CODES), None)
+        old_code = next((c for c in old if c in PAY_CODES), None)
+        if new_code == old_code or (old_code is None and not a.add_missing):
+            continue
+        old_score = int(fm["score"])
+        score = max(0, min(100, old_score - pay_points(old_code, cfg) + pay_points(new_code, cfg)))
+        if any(c.startswith("skills:core_some:") for c in old):
+            score = min(score, cfg["skills"]["core_some_cap"])
+        reasons = [new_code if c == old_code else c for c in old] if old_code else old + [new_code]
+        excluded = any(c.startswith("excl:") for c in reasons)
+        short = (score >= cfg["shortlist_min"] or LOW_SCORE in reasons) and not excluded
+        dest, status = ("shortlist", "shortlisted") if short else ("inbox", "new")
+        if fm.get("status") in ("picked", "passed", "applied"):
+            status = fm["status"]
+            dest = path.parent.name  # the applicant's decision stays, and so does the note
+        upd = {"score": score, "reasons": json.dumps(reasons), "status": status}
+        done.append((key, fm, old_score, score, old_code, new_code, path, dest, m, text, upd, reasons))
+    if not a.dry_run:
+        verticals = graph_tags.load_verticals(a.vault)
+        for key, fm, old_score, score, oc, nc, path, dest, m, text, upd, reasons in done:
+            new = graph_tags.retag("---\n" + set_fm(m.group(1), upd) + "\n---\n" + text[m.end():], verticals)
+            target = Path(a.vault) / "postings" / dest / path.name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(new)
+            if target != path:
+                path.unlink()
+            ledger.update_line(a.vault, key, {"score": score, "reasons": reasons})
+    moved = sum(1 for d in done if d[7] != d[6].parent.name)
+    print(("dry run: " if a.dry_run else "") + f"repaid {len(done)}; moved {moved}")
+    for key, fm, old_score, score, oc, nc, path, dest, *_ in sorted(done, key=lambda d: -d[3]):
+        mv = f"  {path.parent.name}->{dest}" if dest != path.parent.name else ""
+        print(f"  {old_score}->{score}{mv}  {fm.get('company')} | {fm.get('title')}  {oc} -> {nc}  [{fm.get('status')}]")
+
+
 def cmd_reinstate(a):
     """Excluded postings: excl:<rule> becomes override:<rule>. Low-score postings (undecided, ungated, scored under
     shortlist_min, not Excluded): override:low_score is added. Either way the note is shortlisted; the score stays."""
@@ -760,6 +824,10 @@ def main():
     sc.add_argument("--vault", required=True)
     sc.add_argument("--input", required=True)
     sc.add_argument("--dry-run", action="store_true")
+    rp_ = sub.add_parser("repay")
+    rp_.add_argument("--vault", required=True)
+    rp_.add_argument("--dry-run", action="store_true")
+    rp_.add_argument("--add-missing", action="store_true", help="also give a pay code to ranked notes that have none")
     r = sub.add_parser("reinstate")
     r.add_argument("--vault", required=True)
     r.add_argument("--keys", required=True)
@@ -768,7 +836,7 @@ def main():
     s.add_argument("--keys", required=True)
     s.add_argument("--closed", action="store_true", help="the posting is no longer available: also set ledger outcome closed")
     a = ap.parse_args()
-    {"queue": cmd_queue, "apply": cmd_apply, "retag": cmd_retag, "rescreen": cmd_rescreen, "reinstate": cmd_reinstate, "pass": cmd_pass}[a.cmd](a)
+    {"queue": cmd_queue, "apply": cmd_apply, "retag": cmd_retag, "rescreen": cmd_rescreen, "repay": cmd_repay, "reinstate": cmd_reinstate, "pass": cmd_pass}[a.cmd](a)
 
 
 if __name__ == "__main__":

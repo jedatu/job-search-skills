@@ -14,6 +14,8 @@ shortlist_min: 60      # score at or above this moves the note to postings/short
 pay:                   # pay never lowers a score; a band under the floor marks the posting Excluded
   bonus_at_target: 5   # band top reaches salary.target_ask
   bonus_at_threshold: 3  # band top reaches salary.threshold
+  near_threshold: 0    # annual USD; a band top from here up to salary.threshold adds bonus_near_threshold. 0 turns it off
+  bonus_near_threshold: 0
   floor: 0             # annual USD; band top below it adds excl:pay, a band that straddles adds pay:straddles_floor. 0 turns it off
 location:              # points added after weighting; relocation lowers, never fails
   remote: 0

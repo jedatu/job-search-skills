@@ -227,7 +227,8 @@ def reason_labels(vault):
     cfg = rank_postings.config(vault)
     sal = rank_postings.load_yaml(Path(vault) / "profile" / "criteria.yaml")["salary"]
     places = [p for p in cfg["location"].get("preferred_places") or [] if len(p) > 2] or list(cfg["location"].get("preferred_places") or [])
-    return {"target": money(sal["target_ask"]), "threshold": money(sal["threshold"]),
+    near = cfg["pay"].get("near_threshold") or 0
+    return {"target": money(sal["target_ask"]), "threshold": money(sal["threshold"]), "near": money(near) if near else "",
             "places": "/".join(places) or "preferred place", "cap": cfg["skills"]["core_some_cap"]}
 
 

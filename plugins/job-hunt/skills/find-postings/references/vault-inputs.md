@@ -10,6 +10,12 @@ tracks:
     titles_drop: [..]           # whole words; drops the title
     titles_drop_soft: [..]      # whole words; drops only a title with no engineering word
                                 # (engineer, engineering, software, developer, architect)
+    title_match:                # optional; also keeps a title with a level and a role, whole words, any order
+      levels: [Senior, Sr, Staff] # "Sr." matches Sr
+      roles: [Software Engineer, Back End Engineer, Full Stack Engineer]  # a space also matches a hyphen or nothing
+      bare: true                # a level right before Engineer or Developer also counts ("Staff Engineer, Payments")
+      exclude: [Embedded, Test] # whole words that stop a title_match, never a titles_keep phrase
+      search: [Senior Backend Engineer]  # extra wordings for the ATS web search, beside the first titles_keep
 locations: {remote: true, onsite: [city, ..], countries: [US]}
 keywords: {exclude: [..]}       # matched against the title only
 max_age_days: 14

@@ -89,9 +89,12 @@ def main():
     ap.add_argument("--portal", action="append")
     ap.add_argument("--today", help="YYYY-MM-DD, for tests; default today")
     ap.add_argument("--dry-run", action="store_true", help="do not write run reports")
+    ap.add_argument("--max-age-days", type=int, help="one-off backfill: use this posting age limit instead of searches.yaml max_age_days")
     a = ap.parse_args()
 
     searches = lib.load_yaml(a.vault, "profile/searches.yaml")
+    if a.max_age_days:
+        searches["max_age_days"] = a.max_age_days
     portals_cfg = lib.load_yaml(a.vault, "profile/portals.yaml")
     names = enabled(portals_cfg, a.portal)
     if not names:
