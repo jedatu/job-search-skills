@@ -122,6 +122,11 @@ def relink_line(vault, key, new_url):
     return _rewrite(vault, key, lambda d: d.update(relinked(d, new_url)))
 
 
+def retitle_line(vault, key, title):
+    """Correct the title after a relink, from the employer's own page. Only relink_posting.py calls it; the key never changes."""
+    return _rewrite(vault, key, lambda d: d.update({"title": title.strip()}))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)

@@ -62,6 +62,7 @@ class T(unittest.TestCase):
     def test_calibration_and_outcomes(self):
         rows = [line("a", 80, "picked", ["skills:strong"], "interview"), line("b", 40, "picked", ["skills:missing:go"], "rejection"),
                 line("c", 70, "passed", ["loc:relocation"]), line("d", 30, None, ["gate:non_us"]),
+                line("f", 90, "passed", [], "closed"),  # closed, not declined: never a high pass
                 line("e", None, "picked", [], "screen", source="old", title="Engineering Manager")]
         ledger.append_lines(self.vault, "2026-12", rows)
         e = self.evidence()
@@ -69,7 +70,8 @@ class T(unittest.TestCase):
         self.assertEqual((c["picks_scored"], c["picks_at_or_above_cutoff"]), (2, 1))
         self.assertEqual([x["key"] for x in c["low_picks"]], ["b"])
         self.assertEqual([x["key"] for x in c["high_passes"]], ["c"])
-        self.assertEqual((c["high_scores"], c["high_scores_picked"]), (2, 1))
+        self.assertEqual((c["high_scores"], c["high_scores_picked"]), (3, 1))
+        self.assertEqual((e["counts"]["passed"], e["counts"]["closed"]), (1, 1))
         bands = {b["band"]: b for b in e["bands"]}
         self.assertEqual(bands["75-100"]["picked"], 1)
         self.assertEqual({g["code"]: g["postings"] for g in e["gates"]}, {"gate:non_us": 1})

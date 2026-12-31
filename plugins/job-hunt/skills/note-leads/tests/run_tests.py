@@ -115,6 +115,64 @@ class T(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("expected 1", r.stderr)
 
+    def test_clear_and_process_take_a_link_pasted_twice(self):
+        dup = '<div>https://boards.example.com/acme/jobs/1?utm_medium=y</div>\n<div><br></div>\n'
+        self.html.write_text(BODY.replace("<div>PROCESSED</div>", dup + "<div>PROCESSED</div>"))
+        out = self.tmp / "out.html"
+        args = ("--html", str(self.html), "--out", str(out), "--backup-dir", str(self.tmp / "bk"))
+        r = self.run_cli("clear", "--frag", "acme/jobs/1", *args)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("cleared 2 entries for 1 fragments", r.stdout)
+        pre = out.read_text().split("<div>PROCESSED</div>")[0]
+        self.assertNotIn("acme/jobs/1", pre)
+        self.assertIn("globex/jobs/2", pre)
+        r = self.run_cli("process", "--keys", "k1", "--frag", "acme/jobs/1=k1", *args)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("moved 2 NEW entries", r.stdout)
+
+    def test_relink_points_row_at_official_link_and_fixes_title(self):
+        board = "https://boards.example.com/old/jobs/9"
+        official = "https://careers.example.com/initech/jobs/9"
+        ledger.append_lines(self.vault, "2026-12", [{"key": "k9", "url": board, "company": "Initech",
+                            "title": "Backend Engineer (employer posting not found)", "source": "note", "found": "2026-12-01",
+                            "score": 50, "reasons": [], "decision": None, "outcome": None, "criteria_v": 3}])
+        inbox = self.vault / "postings" / "inbox"
+        inbox.mkdir(parents=True, exist_ok=True)
+        note = inbox / "2026-12-01-initech-backend-engineer-k9.md"
+        note.write_text(f'---\nkey: k9\nurl: "{board}"\ncompany: "Initech"\ntitle: "Backend Engineer (employer posting not found)"\n'
+                        'location: "Springfield, IL"\nsalary: ""\nfound: 2026-12-01\n---\nText.\n')
+        row = ('<tr><td><div><u><a href="' + board + '">Initech</a></u><br></div>\n'
+               '<div>Backend Engineer (employer posting not found)</div>\n</td>' + TD.format("50 Moderate") + '</tr>')
+        old_row = '<tr><td><div><a href="https://boards.example.com/old/jobs/9">Old</a></div></td>' + TD.format("50 Moderate") + '</tr>'
+        self.html.write_text(BODY.replace(old_row, row))
+        relink = SKILL.parent / "ingest-postings" / "scripts" / "relink_posting.py"
+        r = subprocess.run([sys.executable, "-I", str(relink), "--vault", str(self.vault), "--key", "k9", "--url", official,
+                            "--location", "Remote, Illinois"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        txt = note.read_text()
+        self.assertIn('title: "Backend Engineer"\n', txt)
+        self.assertIn('location: "Remote, Illinois"\n', txt)
+        self.assertEqual(json.loads(subprocess.run([sys.executable, "-I", str(SKILL.parent / "ingest-postings/scripts/ledger.py"),
+                         "lookup", "--vault", str(self.vault), "--key", "k9"], capture_output=True, text=True).stdout)["title"], "Backend Engineer")
+        out = self.tmp / "out.html"
+        args = ("--html", str(self.html), "--out", str(out), "--backup-dir", str(self.tmp / "bk"))
+        r = self.run_cli("relink", "--keys", "k9", "--dry-run", *args)
+        self.assertIn("relinked 1 (dry run", r.stdout)
+        self.assertFalse(out.exists())
+        r = self.run_cli("relink", "--keys", "k9", *args)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        new = out.read_text()
+        self.assertIn(f'href="{official}"', new)
+        self.assertNotIn(board, new)
+        self.assertNotIn("not found", new)
+        self.assertIn("<div>Backend Engineer</div>", new)
+        self.assertIn("acme/jobs/1", new)  # other rows untouched
+        self.assertEqual(new.replace(official, board).replace("<div>Backend Engineer</div>",
+                         "<div>Backend Engineer (employer posting not found)</div>"), self.html.read_text())
+        self.html.write_text(new)
+        r = self.run_cli("relink", "--keys", "k9", *args)
+        self.assertIn("relinked 0", r.stdout)  # nothing left on the old link
+
     def test_reconcile_lists_rows_missing_from_ledger(self):
         r = self.run_cli("reconcile", "--html", str(self.html))
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -193,6 +251,34 @@ class T(unittest.TestCase):
         r = self.run_cli("refresh", "--html", str(out), "--out", str(self.tmp / "again.html"))
         self.assertIn("status changes 0", r.stdout)  # a kept note does not repeat on the next run
         self.assertFalse((self.tmp / "again.html").exists())
+
+    def test_closed_posting_shows_closed_not_passed(self):
+        ledger.append_lines(self.vault, "2026-12", [
+            {"key": "k5", "url": "https://boards.example.com/umbrella/jobs/5", "company": "Umbrella", "title": "EM", "source": "note",
+             "found": "2026-12-12", "score": 70, "reasons": [], "decision": "passed", "outcome": "closed", "criteria_v": 1},
+            {"key": "k6", "url": "https://boards.example.com/vandelay/jobs/6", "company": "Vandelay", "title": "SWE", "source": "note",
+             "found": "2026-12-12", "score": 65, "reasons": [], "decision": "passed", "outcome": "closed", "criteria_v": 1}])
+
+        def row(url, name, status):
+            return (f'<tr><td><div><a href="{url}">{name}</a></div></td>' + TD.format("70 Good") + TD.format("2026-12-10")
+                    + TD.format(status) + TD.format("") + TD.format("") + "</tr>")
+        head = "<tr>" + "".join(TD.format(h) for h in ("Company", "Rank", "Found", "Status", "Salary", "Summary")) + "</tr>"
+        rows = [row("https://boards.example.com/umbrella/jobs/5", "Umbrella", "Passed (req 77)"),
+                row("https://boards.example.com/vandelay/jobs/6", "Vandelay", "<b>Interviewing, applied 2026-12-01</b>")]
+        self.html.write_text("<div>NEW</div>\n<div>PROCESSED</div><table>" + head + "".join(rows) + "</table>")
+        out = self.tmp / "out.html"
+        r = self.run_cli("refresh", "--html", str(self.html), "--out", str(out), "--backup-dir", str(self.tmp / "bk"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        new = out.read_text()
+        self.assertIn("<div>Closed (req 77)</div>", new)  # handwritten text kept
+        self.assertIn("<b>Interviewing, applied 2026-12-01</b>", new)  # a later status is never replaced
+        self.assertIn("status changes 1", r.stdout)
+        # a new row for a closed posting says Closed too
+        sys.path.insert(0, str(SKILL / "scripts"))
+        import note_leads
+        led = {"key": "k5", "decision": "passed", "outcome": "closed", "score": 70, "reasons": []}
+        self.assertEqual(note_leads.status_text(led, None), "Closed")
+        self.assertEqual(note_leads.status_text(dict(led, outcome=None), None), "Passed")
 
     def gated(self, key, n, reasons, summary=""):
         ledger.append_lines(self.vault, "2026-12", [{"key": key, "url": f"https://boards.example.com/gated/jobs/{n}", "company": f"Gated {n}",
